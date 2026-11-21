@@ -278,7 +278,19 @@ end
 -- Auto Execute state
 -- ============================================================
 local autoExecute       = false
-local autoExecuteLoader = 'loadstring(game:HttpGet("' .. DEFAULT_AUTOEXEC_URL .. '?t=" .. os.time(), true))()'
+local autoExecuteLoader = table.concat({
+    'if not game:IsLoaded() then game.Loaded:Wait() end',
+    'local plrs = game:GetService("Players")',
+    'while not plrs.LocalPlayer do task.wait() end',
+    'local okF, d = pcall(function() return game:GetService("HttpService"):JSONDecode(readfile("gonghub_autoexec.json")) end)',
+    'if okF and type(d) == "table" and d.toggle == false then return end',
+    'local okG, body = pcall(game.HttpGet, game, "' .. DEFAULT_AUTOEXEC_URL .. '?t=" .. os.time(), true)',
+    'if not okG or type(body) ~= "string" or body == "" then warn("[GongHub] auto execute download failed: " .. tostring(body)) return end',
+    'local fn, err = loadstring(body)',
+    'if not fn then warn("[GongHub] auto execute compile error: " .. tostring(err)) return end',
+    'local okR, runErr = pcall(fn)',
+    'if not okR then warn("[GongHub] auto execute run error: " .. tostring(runErr)) end',
+}, "\n")
 local autoExecutePending = false
 local autoExecuteLastJob = ""
 local autoExecutePlace   = 0
@@ -354,19 +366,24 @@ end
 local function prepareAutoExecute()
     if not autoExecute then return end
     if autoExecuteLoader == "" then return end
+    if GH.queued then return end
 
     local queueFn = (syn and syn.queue_on_teleport)
         or queue_on_teleport
+        or queueonteleport
         or (fluxus and fluxus.queue_on_teleport)
         or (krnl and krnl.queue_on_teleport)
         or (http and http.queue_on_teleport)
 
     if queueFn then
-        pcall(function()
+        local ok = pcall(function()
             queueFn(autoExecuteLoader)
         end)
-        clearPending()
-        return
+        if ok then
+            GH.queued = true
+            clearPending()
+            return
+        end
     end
 
     markPending()
@@ -1599,6 +1616,7 @@ hopTab:Toggle({
     Callback = function(v)
         autoExecute = v
         saveAutoExec()
+        if v then prepareAutoExecute() end
     end,
 })
 
@@ -2872,6 +2890,7 @@ function GH.shutdown()
 end
 
 GH.finish()
+prepareAutoExecute()
 
 -- ============================================================
 -- Kill loading FIRST
@@ -2924,10 +2943,6 @@ task.spawn(function()
     end
 
     clearPending()
-
-    pcall(function()
-        loadstring(autoExecuteLoader)()
-    end)
 end)
 
 -- ============================================================
