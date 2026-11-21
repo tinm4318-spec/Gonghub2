@@ -1012,7 +1012,7 @@ about:Paragraph({
 })
 about:Paragraph({
     Title = "Credits",
-    Desc = "Owner: gong/gongy\nHelper: MadeInHeaven\nCleanup: GongHub ",
+    Desc = "Owner: gong/gongy\nHelper: MadeInHeaven\nHonorable shoutout: qilex and mental cuz i used some part from them",
 })
 
 hub:Tab({ Title = "────────────", Icon = "", Locked = true, Border = false })
@@ -2434,7 +2434,7 @@ antis:Toggle({
     end,
 })
 
-GH.spray = { name = nil, on = false, gen = 0, conn = nil, kept = nil, map = {}, dropdown = nil }
+GH.spray = { name = nil, on = false, gen = 0, conn = nil, kept = nil, map = {}, dropdown = nil, radius = 100 }
 
 function GH.sprayLabels()
     local names = {}
@@ -2448,18 +2448,32 @@ function GH.sprayLabels()
     return names
 end
 
+function GH.sprayOrigin()
+    local char = localPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    return hrp and hrp.Position
+end
+
+function GH.sprayNear(d, origin)
+    local part = d:IsA("BasePart") and d or d:FindFirstAncestorWhichIsA("BasePart")
+    if not part then return true end
+    return (part.Position - origin).Magnitude <= GH.spray.radius
+end
+
 function GH.spraySweep()
     local s = GH.spray
     local bricks = workspace:FindFirstChild("Bricks")
     local folder = bricks and s.name and bricks:FindFirstChild(s.name)
     if not folder then return 0 end
+    local origin = GH.sprayOrigin()
+    if not origin then return 0 end
     if s.kept and not s.kept:IsDescendantOf(folder) then s.kept = nil end
     local removed = 0
     for _, d in ipairs(folder:GetDescendants()) do
         if d.Name == "Spray" then
             if not s.kept then
                 s.kept = d
-            elseif d ~= s.kept then
+            elseif d ~= s.kept and GH.sprayNear(d, origin) then
                 pcall(function() d:Destroy() end)
                 removed = removed + 1
             end
@@ -2497,12 +2511,15 @@ function GH.sprayStart()
         if not s.kept or not s.kept.Parent then
             s.kept = d
         else
-            task.defer(function() pcall(function() d:Destroy() end) end)
+            local origin = GH.sprayOrigin()
+            if origin and GH.sprayNear(d, origin) then
+                task.defer(function() pcall(function() d:Destroy() end) end)
+            end
         end
     end)
     task.spawn(function()
         while s.gen == gen and GH.alive do
-            task.wait(2)
+            task.wait(1)
             if s.gen == gen then GH.spraySweep() end
         end
     end)
@@ -2529,6 +2546,11 @@ antis:Button({
             Duration = 2,
         })
     end,
+})
+antis:Slider({
+    Title = "Spray Radius",
+    Value = { Min = 10, Max = 500, Default = 100 },
+    Callback = function(v) GH.spray.radius = v end,
 })
 antis:Toggle({
     Title = "Anti Spray Lag",
