@@ -914,7 +914,7 @@ local hub = WindUI:CreateWindow({
     Resizable = false,
     HideSearchBar = false,
     ScrollBarEnabled = true,
-    User = { Enabled = true, Anonymous = true, Callback = function() end },
+    User = { Enabled = true, Anonymous = false, Callback = function() end },
 })
 
 hub:Tag({ Title = "v1.0", Color = Color3.fromHex("#22CC5E") })
@@ -2434,7 +2434,7 @@ antis:Toggle({
     end,
 })
 
-GH.spray = { name = nil, on = false, gen = 0, conn = nil, kept = nil, map = {}, dropdown = nil, radius = 100 }
+GH.spray = { name = nil, on = false, gen = 0, conn = nil, kept = nil, map = {}, dropdown = nil, radius = 100, mode = "Normal" }
 
 function GH.sprayLabels()
     local names = {}
@@ -2465,15 +2465,21 @@ function GH.spraySweep()
     local bricks = workspace:FindFirstChild("Bricks")
     local folder = bricks and s.name and bricks:FindFirstChild(s.name)
     if not folder then return 0 end
-    local origin = GH.sprayOrigin()
-    if not origin then return 0 end
+    local radiusMode = s.mode == "Radius"
+    local origin = radiusMode and GH.sprayOrigin() or nil
+    if radiusMode and not origin then return 0 end
     if s.kept and not s.kept:IsDescendantOf(folder) then s.kept = nil end
     local removed = 0
     for _, d in ipairs(folder:GetDescendants()) do
         if d.Name == "Spray" then
-            if not s.kept then
+            if radiusMode then
+                if GH.sprayNear(d, origin) then
+                    pcall(function() d:Destroy() end)
+                    removed = removed + 1
+                end
+            elseif not s.kept then
                 s.kept = d
-            elseif d ~= s.kept and GH.sprayNear(d, origin) then
+            elseif d ~= s.kept then
                 pcall(function() d:Destroy() end)
                 removed = removed + 1
             end
@@ -2508,13 +2514,15 @@ function GH.sprayStart()
         local top = d
         while top.Parent and top.Parent ~= bricks do top = top.Parent end
         if top.Parent ~= bricks or top.Name ~= s.name then return end
-        if not s.kept or not s.kept.Parent then
-            s.kept = d
-        else
+        if s.mode == "Radius" then
             local origin = GH.sprayOrigin()
             if origin and GH.sprayNear(d, origin) then
                 task.defer(function() pcall(function() d:Destroy() end) end)
             end
+        elseif not s.kept or not s.kept.Parent then
+            s.kept = d
+        else
+            task.defer(function() pcall(function() d:Destroy() end) end)
         end
     end)
     task.spawn(function()
@@ -2545,6 +2553,15 @@ antis:Button({
             Content = ok and "Player list refreshed." or "Refresh failed.",
             Duration = 2,
         })
+    end,
+})
+antis:Dropdown({
+    Title = "Spray Mode",
+    Values = { "Normal", "Radius" },
+    Value = "Normal",
+    Callback = function(v)
+        GH.spray.mode = typeof(v) == "table" and v[1] or v
+        GH.sprayStart()
     end,
 })
 antis:Slider({
