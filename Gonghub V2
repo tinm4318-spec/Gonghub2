@@ -94,11 +94,13 @@ local GH = {
     file = "gonghub_toggles.json",
     data = {},
     building = true,
+    alive = true,
+    conns = {},
     entries = {},
-    void = { on = false, gen = 0, orig = workspace.FallenPartsDestroyHeight, extra = {}, safe = nil, last = nil, stepConn = nil, charConn = nil },
+    void = { on = false, orig = workspace.FallenPartsDestroyHeight, stepConn = nil },
     afk = {},
     tp = { conn = nil, safe = nil, char = nil, allowUntil = 0, maxStep = 3 },
-    cubes = { conn = nil, box = nil },
+    cubes = { conn = nil, hl = nil },
 }
 
 pcall(function()
@@ -217,52 +219,19 @@ function GH.tpDisable()
     GH.tp.char = nil
 end
 
-function GH.voidTrack(char, gen)
-    task.spawn(function()
-        local hum = char:WaitForChild("Humanoid", 10)
-        if not hum then return end
-        local state = hum:GetState()
-        table.insert(GH.void.extra, hum.StateChanged:Connect(function(_, new)
-            state = new
-        end))
-        while GH.void.on and GH.void.gen == gen and hum.Parent do
-            task.wait()
-            local cf = GH.void.last
-            if cf and GH.finite(cf.Position) and cf.Position.Y > GH.void.orig + 50
-                and (state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.Landed) then
-                GH.void.safe = cf
-            end
-        end
-    end)
-end
-
-function GH.voidFix(char)
-    GH.tp.allow(1)
-    if GH.void.safe then
-        char:PivotTo(GH.void.safe)
-    else
-        local p = char:GetPivot().Position
-        local x = GH.finite(p) and p.X or 0
-        local z = GH.finite(p) and p.Z or 0
-        char:PivotTo(CFrame.new(x, GH.void.orig + 25 + char:GetExtentsSize().Y, z))
-    end
-    for _, v in ipairs(char:GetChildren()) do
-        if v:IsA("BasePart") then
-            v.AssemblyLinearVelocity = Vector3.zero
-            v.AssemblyAngularVelocity = Vector3.zero
-        end
-    end
-end
-
 function GH.voidStep()
     local char = localPlayer.Character
-    local part = char and char:FindFirstChild("HumanoidRootPart")
-    if not part then return end
-    GH.void.last = part.CFrame
-    local limit = GH.void.orig + 5
-    local y = part.Position.Y
-    if y < limit or part.AssemblyLinearVelocity.Y / 5 + y < limit then
-        GH.voidFix(char)
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local pos = root.Position
+    if not GH.finite(pos) then return end
+    local floatY = GH.void.orig + 30
+    if pos.Y < floatY then
+        GH.tp.allow(0.5)
+        root.CFrame = root.CFrame + Vector3.new(0, floatY - pos.Y, 0)
+        local v = root.AssemblyLinearVelocity
+        root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+        root.AssemblyAngularVelocity = Vector3.zero
     end
 end
 
@@ -270,27 +239,21 @@ function GH.voidEnable()
     local v = GH.void
     if v.on then return end
     v.on = true
-    v.gen = v.gen + 1
-    local gen = v.gen
+    local cur = workspace.FallenPartsDestroyHeight
+    if cur > -49000 then v.orig = cur end
     pcall(function() workspace.FallenPartsDestroyHeight = -50000 end)
-    if localPlayer.Character then GH.voidTrack(localPlayer.Character, gen) end
-    v.charConn = localPlayer.CharacterAdded:Connect(function(c)
-        v.safe = nil
-        GH.voidTrack(c, gen)
-    end)
     v.stepConn = runService.Stepped:Connect(GH.voidStep)
 end
 
 function GH.voidDisable()
     local v = GH.void
+    if not v.on then return end
     v.on = false
+    if v.stepConn then
+        v.stepConn:Disconnect()
+        v.stepConn = nil
+    end
     pcall(function() workspace.FallenPartsDestroyHeight = v.orig end)
-    if v.stepConn then v.stepConn:Disconnect() v.stepConn = nil end
-    if v.charConn then v.charConn:Disconnect() v.charConn = nil end
-    for _, c in ipairs(v.extra) do c:Disconnect() end
-    v.extra = {}
-    v.safe = nil
-    v.last = nil
 end
 
 function GH.afkFocus()
@@ -613,7 +576,7 @@ local stashPoints = {}
 for i = 1, 10 do stashPoints[i] = randOffsetVector() end
 
 local function bindCharacter(char)
-    char.ChildAdded:Connect(function(child)
+    GH.conns.childAdded = char.ChildAdded:Connect(function(child)
         if child:IsA("Humanoid") then humanoidRef = child end
         if child:IsA("Tool") and not child:HasTag("DroppedByScript") then
             child:AddTag("DroppedByScript")
@@ -623,7 +586,7 @@ local function bindCharacter(char)
 end
 
 if localPlayer.Character then bindCharacter(localPlayer.Character) end
-localPlayer.CharacterAdded:Connect(bindCharacter)
+GH.conns.bind = localPlayer.CharacterAdded:Connect(bindCharacter)
 
 print("helpers reached")
 
@@ -960,15 +923,21 @@ local okHubTab = pcall(function()
 end)
 if not okHubTab then warn("[GongHub] toggle saving unavailable") end
 
+pcall(function()
+    hub:OnDestroy(function() GH.shutdown() end)
+end)
+
 function GH.cubesEnable()
     local c = GH.cubes
     if c.conn then return end
-    local box = Instance.new("SelectionBox")
-    box.Color3 = Color3.fromRGB(0, 170, 255)
-    box.LineThickness = 0.05
-    box.SurfaceTransparency = 1
-    box.Parent = coreGui
-    c.box = box
+    local hl = Instance.new("Highlight")
+    hl.FillColor = Color3.fromRGB(0, 170, 255)
+    hl.FillTransparency = 0.5
+    hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+    hl.OutlineTransparency = 0
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Parent = coreGui
+    c.hl = hl
     c.conn = userInputService.InputBegan:Connect(function(input, processed)
         if processed then return end
         local kind = input.UserInputType
@@ -980,13 +949,18 @@ function GH.cubesEnable()
         local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000)
         local part = hit and hit.Instance
         if not part or not part.Parent or not part:IsDescendantOf(bricks) then
-            box.Adornee = nil
+            hl.Adornee = nil
             return
         end
         local holder = part.Parent
         local text
+        local count = 0
         if holder == bricks then
             text = "Server Build (Not from anyone)"
+            for _, ch in ipairs(bricks:GetChildren()) do
+                if ch:IsA("BasePart") then count = count + 1 end
+            end
+            hl.Adornee = part
         else
             local plr = players:FindFirstChild(holder.Name)
             if plr and plr:IsA("Player") then
@@ -994,9 +968,16 @@ function GH.cubesEnable()
             else
                 text = holder.Name .. " (NOT INGAME)"
             end
+            for _, d in ipairs(holder:GetDescendants()) do
+                if d:IsA("BasePart") then count = count + 1 end
+            end
+            hl.Adornee = holder
         end
-        box.Adornee = part
-        WindUI:Notify({ Title = "Cubes Checker", Content = "Block is from: " .. text, Duration = 3 })
+        WindUI:Notify({
+            Title = "Cubes Checker",
+            Content = "Block is from: " .. text .. "\nBlocks: " .. count,
+            Duration = 4,
+        })
     end)
 end
 
@@ -1006,10 +987,10 @@ function GH.cubesDisable()
         c.conn:Disconnect()
         c.conn = nil
     end
-    if c.box then
-        c.box.Adornee = nil
-        c.box:Destroy()
-        c.box = nil
+    if c.hl then
+        c.hl.Adornee = nil
+        c.hl:Destroy()
+        c.hl = nil
     end
 end
 WindUI:Notify({ Title = "GongHub", Content = "Loaded. Press K to toggle.", Duration = 5 })
@@ -1038,7 +1019,7 @@ print("about reached")
 -- ============================================================
 local lastSafePos = nil
 
-runService.RenderStepped:Connect(function()
+GH.conns.render = runService.RenderStepped:Connect(function()
     local char = localPlayer.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
@@ -1552,7 +1533,7 @@ end)
 if hop.supportsFiles then
     pcall(function() hop.prevServer = readfile("gonghub_prevserver.txt") end)
 end
-players.PlayerRemoving:Connect(function(plr)
+GH.conns.prevServer = players.PlayerRemoving:Connect(function(plr)
     if plr == localPlayer and hop.supportsFiles then
         pcall(function() writefile("gonghub_prevserver.txt", tostring(game.JobId)) end)
     end
@@ -1858,20 +1839,6 @@ stashTab:Button({
             char.HumanoidRootPart.CFrame = CFrame.new(
                 stashPoints[stashIndex] + Vector3.new(0, 15, 0))
         end
-    end,
-})
-stashTab:Button({
-    Title = "Create Platform",
-    Callback = function()
-        local char = localPlayer.Character
-        if not char or not char:FindFirstChild("HumanoidRootPart") then
-            WindUI:Notify({ Title = "Stash", Content = "No character.", Duration = 2 })
-            return
-        end
-        local pos = char.HumanoidRootPart.Position
-        buildStash(pos)
-        char.HumanoidRootPart.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0))
-        WindUI:Notify({ Title = "Stash", Content = "Platform created.", Duration = 2 })
     end,
 })
 stashTab:Button({
@@ -2213,7 +2180,7 @@ local function disableGodMode()
     end
 end
 
-localPlayer.CharacterAdded:Connect(function()
+GH.conns.godChar = localPlayer.CharacterAdded:Connect(function()
     if godMode then
         task.wait(0.3)
         enableGodMode()
@@ -2384,10 +2351,10 @@ antis:Toggle({
 antis:Section({ Title = "Chat" })
 antis:Toggle({ Title = "Anti-Dumb", Callback = function(v) antiDumb = v end })
 
-localPlayer.CharacterAdded:Connect(function(char)
+GH.conns.antiChar = localPlayer.CharacterAdded:Connect(function(char)
     task.wait(0.2)
     if antiVamp then task.wait(0.3) restoreCamera() end
-    char.ChildAdded:Connect(function(child)
+    GH.conns.antiChild = char.ChildAdded:Connect(function(child)
         if child.Name == "Hielo" and antiFreeze then
             task.wait(0.1)
             killSelf()
@@ -2404,7 +2371,7 @@ print("antis reached")
 -- Target
 -- ============================================================
 hub:Tab({ Title = "───>PLAYER<───", Icon = "", Locked = true, Border = false })
-local targetTab = hub:Tab({ Title = "Target", Icon = "target", Locked = false })
+local targetTab = hub:Tab({ Title = "Target", Icon = "target", locked = false })
 local selectedPlayer = nil
 local playerMap = {}
 
@@ -2422,25 +2389,11 @@ end
 
 targetTab:Dropdown({
     Title = "Select Player",
-    Desc = "Pick a target from the server",
+    Desc = "Snapshot at load. Re-execute to refresh list.",
     Values = buildPlayerList(),
-    Callback = function(v)
-        selectedPlayer = playerMap[v]
-        if WindUI and WindUI.Notify and selectedPlayer then
-            WindUI:Notify({ Title = "Target", Content = "Selected: " .. selectedPlayer.DisplayName, Duration = 2 })
-        end
-    end,
+    Callback = function(v) selectedPlayer = playerMap[v] end,
 })
 
-targetTab:Button({
-    Title = "Refresh Player List",
-    Callback = function()
-        buildPlayerList()
-        if WindUI and WindUI.Notify then
-            WindUI:Notify({ Title = "Target", Content = "Player map refreshed. Re-open dropdown to see updates.", Duration = 3 })
-        end
-    end,
-})
 targetTab:Section({ Title = "Offensive" })
 targetTab:Button({
     Title = "Abuse Target",
@@ -2682,7 +2635,7 @@ print("chat renderer reached")
 -- Character loop
 -- ============================================================
 task.spawn(function()
-    while true do
+    while GH.alive do
         task.wait(0.2)
         local hum = humanoidRef
         if hum and hum.Parent then
@@ -2722,7 +2675,7 @@ end)
 
 local lastHopFetch = 0
 task.spawn(function()
-    while true do
+    while GH.alive do
         task.wait(15)
         if hopTab and hopTab._frame and hopTab._frame.Visible then
             local now = tick()
@@ -2735,6 +2688,47 @@ task.spawn(function()
 end)
 
 print("hopper bg reached")
+
+function GH.shutdown()
+    if not GH.alive then return end
+    GH.alive = false
+    GH.building = false
+    pcall(function() textChatService.OnIncomingMessage = nil end)
+    for _, c in pairs(GH.conns) do pcall(function() c:Disconnect() end) end
+    GH.conns = {}
+    pcall(GH.tpDisable)
+    pcall(GH.voidDisable)
+    pcall(GH.afkDisable)
+    pcall(GH.cubesDisable)
+    pcall(stopArkenForce)
+    pcall(clearStash)
+    if invDisplayEnabled then pcall(disableInvDisplay) end
+    if antiMaptide then pcall(disableAntiMaptide) end
+    if antiGlow then pcall(disableAntiGlow) end
+    if godMode then task.spawn(function() pcall(disableGodMode) end) end
+    if antiFlingConnection then
+        antiFlingConnection:Disconnect()
+        antiFlingConnection = nil
+        pcall(function()
+            for _, p in pairs(players:GetPlayers()) do
+                if p ~= localPlayer and p.Character then
+                    for _, part in pairs(p.Character:GetDescendants()) do
+                        if part:IsA("BasePart") then part.CanCollide = true end
+                    end
+                end
+            end
+        end)
+    end
+    boomboxLoggerEnabled = false
+    pcall(clearClickDetectors)
+    pcall(clearOutline)
+    if boomboxWorkspaceConn then boomboxWorkspaceConn:Disconnect() boomboxWorkspaceConn = nil end
+    if boomboxMoveConn then boomboxMoveConn:Disconnect() boomboxMoveConn = nil end
+    if atmo then pcall(function() atmo.Density = savedAtmoDensity end) end
+    if viewTarget then pcall(restoreCamera) end
+    shared.GongHub_GodPaused = nil
+    pcall(function() loadingGui:Destroy() end)
+end
 
 GH.finish()
 
