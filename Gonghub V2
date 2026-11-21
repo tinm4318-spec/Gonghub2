@@ -1935,6 +1935,21 @@ stashTab:Button({
         end
     end,
 })
+stashTab:Button({
+    Title = "Create Platform",
+    Callback = function()
+        local char = localPlayer.Character
+        if not char or not char:FindFirstChild("HumanoidRootPart") then
+            WindUI:Notify({ Title = "Stash", Content = "No character.", Duration = 2 })
+            return
+        end
+        local pos = char.HumanoidRootPart.Position
+        buildStash(pos)
+        GH.tp.allow(2)
+        char.HumanoidRootPart.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0))
+        WindUI:Notify({ Title = "Stash", Content = "Platform created.", Duration = 2 })
+    end,
+})
 stashTab:Section({ Title = "Cleanup" })
 stashTab:Button({
     Title = "Destroy Platform",
@@ -2387,11 +2402,33 @@ local function buildPlayerList()
     return names
 end
 
-targetTab:Dropdown({
+local targetDropdown
+
+local function refreshTargetList()
+    local names = buildPlayerList()
+    if targetDropdown and targetDropdown.Refresh then
+        targetDropdown:Refresh(names)
+        return true
+    end
+    return false
+end
+
+targetDropdown = targetTab:Dropdown({
     Title = "Select Player",
-    Desc = "Snapshot at load. Re-execute to refresh list.",
     Values = buildPlayerList(),
     Callback = function(v) selectedPlayer = playerMap[v] end,
+})
+
+targetTab:Button({
+    Title = "Refresh Player List",
+    Callback = function()
+        local ok, done = pcall(refreshTargetList)
+        WindUI:Notify({
+            Title = "Target",
+            Content = (ok and done) and "Player list refreshed." or "Refresh failed.",
+            Duration = 2,
+        })
+    end,
 })
 
 targetTab:Section({ Title = "Offensive" })
