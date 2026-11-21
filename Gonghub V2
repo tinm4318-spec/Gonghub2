@@ -146,6 +146,7 @@ end
 
 function GH.finish()
     GH.building = false
+    GH.restoring = true
     local list = GH.entries
     GH.entries = {}
     for _, e in ipairs(list) do
@@ -156,6 +157,7 @@ function GH.finish()
             end)
         end
     end
+    GH.restoring = false
 end
 
 task.delay(25, GH.finish)
@@ -2432,6 +2434,113 @@ antis:Toggle({
     end,
 })
 
+GH.spray = { name = nil, on = false, gen = 0, conn = nil, kept = nil, map = {}, dropdown = nil }
+
+function GH.sprayLabels()
+    local names = {}
+    GH.spray.map = {}
+    for _, p in ipairs(players:GetPlayers()) do
+        local label = p.DisplayName .. " (@" .. p.Name .. ")"
+        if p == localPlayer then label = "[YOU] " .. p.DisplayName end
+        table.insert(names, label)
+        GH.spray.map[label] = p.Name
+    end
+    return names
+end
+
+function GH.spraySweep()
+    local s = GH.spray
+    local bricks = workspace:FindFirstChild("Bricks")
+    local folder = bricks and s.name and bricks:FindFirstChild(s.name)
+    if not folder then return 0 end
+    if s.kept and not s.kept:IsDescendantOf(folder) then s.kept = nil end
+    local removed = 0
+    for _, d in ipairs(folder:GetDescendants()) do
+        if d.Name == "Spray" then
+            if not s.kept then
+                s.kept = d
+            elseif d ~= s.kept then
+                pcall(function() d:Destroy() end)
+                removed = removed + 1
+            end
+        end
+    end
+    return removed
+end
+
+function GH.sprayStop()
+    local s = GH.spray
+    s.gen = s.gen + 1
+    if s.conn then
+        s.conn:Disconnect()
+        s.conn = nil
+    end
+end
+
+function GH.sprayStart()
+    local s = GH.spray
+    GH.sprayStop()
+    if not s.on or not s.name then return end
+    local bricks = workspace:FindFirstChild("Bricks")
+    if not bricks then
+        WindUI:Notify({ Title = "Anti Spray Lag", Content = "Bricks folder not found.", Duration = 3 })
+        return
+    end
+    s.kept = nil
+    local gen = s.gen
+    GH.spraySweep()
+    s.conn = bricks.DescendantAdded:Connect(function(d)
+        if d.Name ~= "Spray" then return end
+        local top = d
+        while top.Parent and top.Parent ~= bricks do top = top.Parent end
+        if top.Parent ~= bricks or top.Name ~= s.name then return end
+        if not s.kept or not s.kept.Parent then
+            s.kept = d
+        else
+            task.defer(function() pcall(function() d:Destroy() end) end)
+        end
+    end)
+    task.spawn(function()
+        while s.gen == gen and GH.alive do
+            task.wait(2)
+            if s.gen == gen then GH.spraySweep() end
+        end
+    end)
+end
+
+antis:Section({ Title = "Spray Lag" })
+GH.spray.dropdown = antis:Dropdown({
+    Title = "Spray Target",
+    Values = GH.sprayLabels(),
+    Callback = function(v)
+        local label = typeof(v) == "table" and v[1] or v
+        GH.spray.name = GH.spray.map[label]
+        GH.sprayStart()
+    end,
+})
+antis:Button({
+    Title = "Refresh Spray Player List",
+    Callback = function()
+        local names = GH.sprayLabels()
+        local ok = pcall(function() GH.spray.dropdown:Refresh(names) end)
+        WindUI:Notify({
+            Title = "Anti Spray Lag",
+            Content = ok and "Player list refreshed." or "Refresh failed.",
+            Duration = 2,
+        })
+    end,
+})
+antis:Toggle({
+    Title = "Anti Spray Lag",
+    Callback = function(v)
+        GH.spray.on = v
+        if v and not GH.spray.name and not GH.restoring then
+            WindUI:Notify({ Title = "Anti Spray Lag", Content = "Select a player first.", Duration = 3 })
+        end
+        GH.sprayStart()
+    end,
+})
+
 GH.chat = { text = "", input = nil, busy = false, prefix = "🖕 ", limit = 190 }
 
 function GH.chatFormat(text)
@@ -2883,6 +2992,7 @@ function GH.shutdown()
     pcall(GH.voidDisable)
     pcall(GH.afkDisable)
     pcall(GH.cubesDisable)
+    pcall(GH.sprayStop)
     pcall(stopArkenForce)
     pcall(clearStash)
     if GH.inv and GH.inv.on() then pcall(GH.inv.disable) end
