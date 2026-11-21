@@ -593,6 +593,7 @@ print("helpers reached")
 -- ============================================================
 -- Inventory Checker
 -- ============================================================
+do
 local invDisplayEnabled = false
 local invDisplayTasks = {}
 local invDisplayPlayerAdded = nil
@@ -721,6 +722,13 @@ local function disableInvDisplay()
     end
 end
 
+GH.inv = {
+    enable = enableInvDisplay,
+    disable = disableInvDisplay,
+    on = function() return invDisplayEnabled end,
+}
+end
+
 print("inventory checker reached")
 
 -- ============================================================
@@ -735,12 +743,14 @@ loadingGui.IgnoreGuiInset = true
 loadingGui.ResetOnSpawn = false
 loadingGui.Parent = playerGui
 
-local back = Instance.new("Frame", loadingGui)
+local back, card, spinnerTxt
+do
+back = Instance.new("Frame", loadingGui)
 back.Size = UDim2.fromScale(1, 1)
 back.BackgroundColor3 = Color3.fromRGB(6, 19, 10)
 back.BorderSizePixel = 0
 
-local card = Instance.new("Frame", back)
+card = Instance.new("Frame", back)
 card.Size = UDim2.fromOffset(300, 220)
 card.Position = UDim2.new(0.5, -150, 0.5, -110)
 card.BackgroundColor3 = Color3.fromRGB(12, 28, 18)
@@ -819,7 +829,7 @@ spinnerGrad.Transparency = NumberSequence.new({
     NumberSequenceKeypoint.new(1, 1),
 })
 
-local spinnerTxt = Instance.new("TextLabel", spinnerWrap)
+spinnerTxt = Instance.new("TextLabel", spinnerWrap)
 spinnerTxt.Size = UDim2.fromScale(1, 1)
 spinnerTxt.BackgroundTransparency = 1
 spinnerTxt.Text = "Loading..."
@@ -862,6 +872,7 @@ task.spawn(function()
         task.wait()
     end
 end)
+end
 
 print("loading screen reached")
 
@@ -1209,7 +1220,7 @@ home:Toggle({
     Title = "Enable",
     Value = false,
     Callback = function(v)
-        if v then enableInvDisplay() else disableInvDisplay() end
+        if v then GH.inv.enable() else GH.inv.disable() end
     end,
 })
 
@@ -1310,6 +1321,8 @@ home:Slider({
 })
 
 home:Section({ Title = "Boombox Logger" })
+
+do
 
 local boomboxLoggerEnabled = false
 local boomboxClickDetectors = {}
@@ -1508,6 +1521,21 @@ home:Button({
     end,
 })
 
+GH.boomboxStop = function()
+    boomboxLoggerEnabled = false
+    clearClickDetectors()
+    clearOutline()
+    if boomboxWorkspaceConn then
+        boomboxWorkspaceConn:Disconnect()
+        boomboxWorkspaceConn = nil
+    end
+    if boomboxMoveConn then
+        boomboxMoveConn:Disconnect()
+        boomboxMoveConn = nil
+    end
+end
+end
+
 print("home reached")
 
 -- ============================================================
@@ -1662,6 +1690,7 @@ print("server hopper reached")
 -- ============================================================
 -- Build
 -- ============================================================
+do
 local buildTab = hub:Tab({ Title = "Build", Icon = "lucide:hammer" })
 local cubeSize     = 3
 local building     = false
@@ -1809,6 +1838,7 @@ buildTab:Button({
         WindUI:Notify({ Title = "Stopped", Content = "Termites halted.", Duration = 2 })
     end,
 })
+end
 
 print("build reached")
 
@@ -2386,6 +2416,7 @@ print("antis reached")
 -- Target
 -- ============================================================
 hub:Tab({ Title = "───>PLAYER<───", Icon = "", Locked = true, Border = false })
+do
 local targetTab = hub:Tab({ Title = "Target", Icon = "target", locked = false })
 local selectedPlayer = nil
 local playerMap = {}
@@ -2516,6 +2547,9 @@ targetTab:Button({
     end,
 })
 
+GH.targetView = function() return viewTarget end
+end
+
 print("target reached")
 
 -- ============================================================
@@ -2551,6 +2585,7 @@ modTab:Toggle({
 })
 
 modTab:Section({ Title = "Command Runner" })
+do
 local cmd1, cmd2, cmd3, cmd4, cmd5 = ";", ";", ";", ";", ";"
 local function runCmd(cmd)
     if cmd == "" or cmd == ";" then return end
@@ -2587,6 +2622,7 @@ modTab:Button({
         c1:Set(";") c2:Set(";") c3:Set(";") c4:Set(";") c5:Set(";")
     end,
 })
+end
 
 print("mod reached")
 
@@ -2739,7 +2775,7 @@ function GH.shutdown()
     pcall(GH.cubesDisable)
     pcall(stopArkenForce)
     pcall(clearStash)
-    if invDisplayEnabled then pcall(disableInvDisplay) end
+    if GH.inv and GH.inv.on() then pcall(GH.inv.disable) end
     if antiMaptide then pcall(disableAntiMaptide) end
     if antiGlow then pcall(disableAntiGlow) end
     if godMode then task.spawn(function() pcall(disableGodMode) end) end
@@ -2756,13 +2792,9 @@ function GH.shutdown()
             end
         end)
     end
-    boomboxLoggerEnabled = false
-    pcall(clearClickDetectors)
-    pcall(clearOutline)
-    if boomboxWorkspaceConn then boomboxWorkspaceConn:Disconnect() boomboxWorkspaceConn = nil end
-    if boomboxMoveConn then boomboxMoveConn:Disconnect() boomboxMoveConn = nil end
+    if GH.boomboxStop then pcall(GH.boomboxStop) end
     if atmo then pcall(function() atmo.Density = savedAtmoDensity end) end
-    if viewTarget then pcall(restoreCamera) end
+    if GH.targetView and GH.targetView() then pcall(restoreCamera) end
     shared.GongHub_GodPaused = nil
     pcall(function() loadingGui:Destroy() end)
 end
