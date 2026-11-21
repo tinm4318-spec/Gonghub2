@@ -1861,6 +1861,20 @@ stashTab:Button({
     end,
 })
 stashTab:Button({
+    Title = "Create Platform",
+    Callback = function()
+        local char = localPlayer.Character
+        if not char or not char:FindFirstChild("HumanoidRootPart") then
+            WindUI:Notify({ Title = "Stash", Content = "No character.", Duration = 2 })
+            return
+        end
+        local pos = char.HumanoidRootPart.Position
+        buildStash(pos)
+        char.HumanoidRootPart.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0))
+        WindUI:Notify({ Title = "Stash", Content = "Platform created.", Duration = 2 })
+    end,
+})
+stashTab:Button({
     Title = "Make Stash",
     Callback = function()
         local char = localPlayer.Character
@@ -2390,7 +2404,7 @@ print("antis reached")
 -- Target
 -- ============================================================
 hub:Tab({ Title = "───>PLAYER<───", Icon = "", Locked = true, Border = false })
-local targetTab = hub:Tab({ Title = "Target", Icon = "target", locked = false })
+local targetTab = hub:Tab({ Title = "Target", Icon = "target", Locked = false })
 local selectedPlayer = nil
 local playerMap = {}
 
@@ -2408,11 +2422,25 @@ end
 
 targetTab:Dropdown({
     Title = "Select Player",
-    Desc = "Snapshot at load. Re-execute to refresh list.",
+    Desc = "Pick a target from the server",
     Values = buildPlayerList(),
-    Callback = function(v) selectedPlayer = playerMap[v] end,
+    Callback = function(v)
+        selectedPlayer = playerMap[v]
+        if WindUI and WindUI.Notify and selectedPlayer then
+            WindUI:Notify({ Title = "Target", Content = "Selected: " .. selectedPlayer.DisplayName, Duration = 2 })
+        end
+    end,
 })
 
+targetTab:Button({
+    Title = "Refresh Player List",
+    Callback = function()
+        buildPlayerList()
+        if WindUI and WindUI.Notify then
+            WindUI:Notify({ Title = "Target", Content = "Player map refreshed. Re-open dropdown to see updates.", Duration = 3 })
+        end
+    end,
+})
 targetTab:Section({ Title = "Offensive" })
 targetTab:Button({
     Title = "Abuse Target",
