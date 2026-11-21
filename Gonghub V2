@@ -1,0 +1,5 @@
+print("test start")
+local function wrapTab(tab)
+    return tab
+end
+print("test end")
