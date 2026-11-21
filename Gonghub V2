@@ -50,12 +50,10 @@ local deleteRange2 = 20
 local paintRange   = 20
 local hue          = 0
 local hueSpeed     = 0.005
-local bypassInput  = ""
-local alphabet     = "abcdefghijklmnopqrstuvwxyz"
 
 local antiBlind, antiMyopic, antiVamp, antiJail
 local antiFreeze, antiGlitch, antiFog, antiMorph
-local antiColorless, antiDumb = false, false
+local antiColorless = false
 local antiMaptide, antiGlow   = false, false
 local godMode = false
 
@@ -426,29 +424,6 @@ local function equipTool(name)
     end
     return localPlayer.Character
         and (localPlayer.Character:FindFirstChild(name) or localPlayer.Backpack:FindFirstChild(name))
-end
-
-local function bypassText(src)
-    local out = ""
-    math.randomseed(tick())
-    for i = 1, #src do
-        local c = src:sub(i, i)
-        if c == " " then
-            out = out .. c
-        else
-            local r1 = math.random(1, #alphabet)
-            local r2 = math.random(1, 3)
-            local ch = alphabet:sub(r1, r1)
-            if r2 == 1 then
-                out = out .. string.format("<%s>%s</%s>", ch, c, ch)
-            elseif r2 == 2 then
-                out = out .. string.format("<%s>%s", ch, c)
-            else
-                out = out .. c
-            end
-        end
-    end
-    return out
 end
 
 local function randomAroundSphere(hrp, lo, hi)
@@ -1216,12 +1191,6 @@ GH.conns.render = runService.RenderStepped:Connect(function()
         end
         for _, g in ipairs(playerGui:GetChildren()) do
             if g.Name:lower():find("colorless") and g:IsA("ScreenGui") then g.Enabled = false end
-        end
-    end
-
-    if antiDumb then
-        for _, g in ipairs(playerGui:GetChildren()) do
-            if g.Name:lower():find("dumb") then g:Destroy() end
         end
     end
 end)
@@ -2403,13 +2372,6 @@ antis:Toggle({
         if v then enableAntiMaptide() else disableAntiMaptide() end
     end,
 })
-antis:Toggle({
-    Title = "Anti-NaN",
-    Desc = "If Spawn is dragged into the void (0, -1e6, 0), respawns you at (0, 3, 0)",
-    Callback = function(v)
-        if v then enableAntiMaptide() else disableAntiMaptide() end
-    end,
-})
 
 GH.chat = { text = "", input = nil, busy = false, prefix = "🖕 ", limit = 190 }
 
@@ -2475,7 +2437,6 @@ function GH.chatSend()
 end
 
 antis:Section({ Title = "Chat" })
-antis:Toggle({ Title = "Anti-Dumb", Callback = function(v) antiDumb = v end })
 GH.chat.input = antis:Input({
     Title = "Anti-Dumb / Anti-Mute Chat",
     Default = "",
@@ -2948,6 +2909,11 @@ end)
 -- ============================================================
 -- Premium tab (guarded)
 -- ============================================================
+pcall(function()
+    WindUI:SetDevIds(DevIds)
+    WindUI:SetPremiumIds(PremiumIds)
+end)
+
 local premiumPremTab
 pcall(function()
     premiumPremTab = hub:PremTab({ Title = "Premium", Icon = "lucide:crown" })
