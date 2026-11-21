@@ -1273,6 +1273,65 @@ home:Button({
     end,
 })
 
+function GH.deleteSound(perm)
+    local function note(text)
+        WindUI:Notify({ Title = "Delete Sound", Content = text, Duration = 3 })
+    end
+    if workspace:FindFirstChild("Cubes") then
+        note("This doesn't work in OG servers.")
+        return
+    end
+    local char = localPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then
+        note("No character.")
+        return
+    end
+    local tool = equipTool("Delete")
+    if not tool then
+        note("You must have a Delete Tool.")
+        return
+    end
+    local target
+    if perm then
+        local ok, brick = pcall(function()
+            return game.StarterPlayer.StarterCharacterScripts.ToHRP:FindFirstChild("Brick")
+        end)
+        if ok then target = brick end
+    else
+        target = hrp:FindFirstChild("Brick")
+    end
+    if not target then
+        note("Delete sound is already deleted.")
+        return
+    end
+    task.spawn(function()
+        task.wait(0.15)
+        local ev = toolEventAny("Delete")
+        if not ev then
+            note("You must have a Delete Tool.")
+            return
+        end
+        ev:FireServer(target, hrp.Position)
+        note(perm and "Successfully Permanently Disabled Delete Sound." or "Successfully Disabled Delete Sound.")
+    end)
+end
+
+home:Section({ Title = "Fly & Delete Sound" })
+home:Toggle({
+    Title = "Fly",
+    Callback = function(v) localPlayer:SetAttribute("Flying", v) end,
+})
+home:Button({
+    Title = "Disable Delete Sound",
+    Desc = "Bypasses AgarWare detection. Removes your block place and delete sound. Needs the Delete tool.",
+    Callback = function() GH.deleteSound(false) end,
+})
+home:Button({
+    Title = "Perm Disable Delete Sound",
+    Callback = function() GH.deleteSound(true) end,
+})
+
 home:Section({ Title = "Tools" })
 home:Toggle({ Title = "Rainbow Paint", Callback = function(v) rainbowPaint = v end })
 home:Toggle({ Title = "Shovel",        Callback = function(v) shovel = v end })
