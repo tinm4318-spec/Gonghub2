@@ -24,7 +24,8 @@ print("services reached")
 local _req = request or (syn and syn.request) or (http and http.request)
     or (fluxus and fluxus.request) or http_request
 
-local DEFAULT_AUTOEXEC_URL = "https://gonghub2.tinm4318.workers.dev/script"
+local SCRIPT_KEY = "@@GH_KEY@@"
+local DEFAULT_AUTOEXEC_URL = "https://gonghub2.tinm4318.workers.dev/script?key=" .. SCRIPT_KEY
 
 -- ============================================================
 -- State
@@ -333,7 +334,7 @@ local autoExecuteLoader = table.concat({
     'while not plrs.LocalPlayer do task.wait() end',
     'local okF, d = pcall(function() return game:GetService("HttpService"):JSONDecode(readfile("gonghub_autoexec.json")) end)',
     'if okF and type(d) == "table" and d.toggle == false then return end',
-    'local okG, body = pcall(game.HttpGet, game, "' .. DEFAULT_AUTOEXEC_URL .. '?t=" .. os.time(), true)',
+    'local okG, body = pcall(game.HttpGet, game, "' .. DEFAULT_AUTOEXEC_URL .. '&t=" .. os.time(), true)',
     'if not okG or type(body) ~= "string" or body == "" then warn("[GongHub] auto execute download failed: " .. tostring(body)) return end',
     'local fn, err = loadstring(body)',
     'if not fn then warn("[GongHub] auto execute compile error: " .. tostring(err)) return end',
@@ -416,6 +417,7 @@ local function prepareAutoExecute()
     if not autoExecute then return end
     if autoExecuteLoader == "" then return end
     if GH.queued then return end
+    if SCRIPT_KEY:sub(1, 2) == "@@" then return end
 
     local queueFn = (syn and syn.queue_on_teleport)
         or queue_on_teleport
