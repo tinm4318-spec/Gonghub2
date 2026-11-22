@@ -164,7 +164,7 @@ task.delay(25, GH.finish)
 
 GH.lock = {
     url = "https://raw.githubusercontent.com/tinm4318-spec/Gonghub2/refs/heads/main/ownerlock",
-    api = "",
+    api = "https://gonghub2.tinm4318.workers.dev/lock",
     tokenFile = "gonghub_ownertoken.txt",
     armed = false,
     on = false,
