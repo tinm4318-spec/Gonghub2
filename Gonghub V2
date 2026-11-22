@@ -162,6 +162,46 @@ end
 
 task.delay(25, GH.finish)
 
+GH.lock = { url = "https://raw.githubusercontent.com/tinm4318-spec/Gonghub2/refs/heads/main/ownerlock", on = false, at = nil }
+
+function GH.isOwnerId(id)
+    for _, v in ipairs(DevIds) do
+        if v == id then return true end
+    end
+    return false
+end
+
+function GH.ownerPresent()
+    for _, p in ipairs(players:GetPlayers()) do
+        if GH.isOwnerId(p.UserId) then return true end
+    end
+    return false
+end
+
+function GH.lockFlag(force)
+    local l = GH.lock
+    if not force and l.at and os.clock() - l.at < 60 then return l.on end
+    l.at = os.clock()
+    local ok, body = pcall(function()
+        return game:HttpGet(l.url .. "?t=" .. os.time(), true)
+    end)
+    if ok and type(body) == "string" then
+        l.on = body:lower():match("^%s*(%a+)") == "on"
+    end
+    return l.on
+end
+
+function GH.blockedByOwner()
+    if GH.isOwnerId(localPlayer.UserId) then return false end
+    if not GH.ownerPresent() then return false end
+    return GH.lockFlag()
+end
+
+if GH.blockedByOwner() then
+    warn("[GongHub] Disabled while the owner is in this server.")
+    return
+end
+
 function GH.finite(v)
     return v.X == v.X and v.Y == v.Y and v.Z == v.Z
         and math.abs(v.X) < 1e9 and math.abs(v.Y) < 1e9 and math.abs(v.Z) < 1e9
@@ -930,6 +970,74 @@ if not okHubTab then warn("[GongHub] toggle saving unavailable") end
 
 pcall(function()
     hub:OnDestroy(function() GH.shutdown() end)
+end)
+
+GH.tag = { text = "Gong", guis = {} }
+
+function GH.tagRemove(p)
+    local g = GH.tag.guis[p]
+    if g then
+        pcall(function() g:Destroy() end)
+        GH.tag.guis[p] = nil
+    end
+end
+
+function GH.tagApply(p)
+    GH.tagRemove(p)
+    if not GH.alive or not GH.isOwnerId(p.UserId) then return end
+    local char = p.Character
+    local head = char and (char:FindFirstChild("Head") or char:WaitForChild("Head", 5))
+    if not head or GH.tag.guis[p] then return end
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "GongHubTag"
+    gui.Size = UDim2.fromOffset(120, 28)
+    gui.StudsOffset = Vector3.new(0, 3.2, 0)
+    gui.AlwaysOnTop = true
+    gui.Adornee = head
+    gui.Parent = coreGui
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.Text = GH.tag.text
+    label.TextColor3 = tagColor
+    label.TextStrokeTransparency = 0.4
+    label.Font = Enum.Font.GothamBold
+    label.TextScaled = true
+    label.Parent = gui
+    GH.tag.guis[p] = gui
+end
+
+function GH.tagStart()
+    local function watch(p)
+        if not GH.isOwnerId(p.UserId) then return end
+        GH.conns["tagChar" .. p.UserId] = p.CharacterAdded:Connect(function()
+            GH.tagApply(p)
+        end)
+        task.spawn(GH.tagApply, p)
+    end
+    for _, p in ipairs(players:GetPlayers()) do watch(p) end
+    GH.conns.tagAdded = players.PlayerAdded:Connect(watch)
+    GH.conns.tagRemoving = players.PlayerRemoving:Connect(function(p)
+        GH.tagRemove(p)
+    end)
+end
+
+function GH.tagStopAll()
+    for p in pairs(GH.tag.guis) do GH.tagRemove(p) end
+end
+
+GH.tagStart()
+
+task.spawn(function()
+    while GH.alive do
+        task.wait(10)
+        if GH.alive and GH.blockedByOwner() then
+            warn("[GongHub] Disabled because the owner joined this server.")
+            pcall(function() hub:Destroy() end)
+            GH.shutdown()
+            break
+        end
+    end
 end)
 
 function GH.cubesEnable()
@@ -3032,6 +3140,7 @@ function GH.shutdown()
     pcall(GH.afkDisable)
     pcall(GH.cubesDisable)
     pcall(GH.sprayStop)
+    pcall(GH.tagStopAll)
     pcall(stopArkenForce)
     pcall(clearStash)
     if GH.inv and GH.inv.on() then pcall(GH.inv.disable) end
@@ -3162,4 +3271,20 @@ if devDevTab then
 end
 
 print("dev reached")
+if devDevTab then
+    pcall(function()
+        devDevTab:Button({
+            Title = "Owner Lock Status",
+            Callback = function()
+                local flag = GH.lockFlag(true)
+                WindUI:Notify({
+                    Title = "Owner Lock",
+                    Content = "Lock file: " .. (flag and "on" or "off") .. "\nOwner in server: " .. (GH.ownerPresent() and "yes" or "no"),
+                    Duration = 4,
+                })
+            end,
+        })
+    end)
+end
+
 print("[GongHub] fully loaded")
