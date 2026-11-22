@@ -162,7 +162,14 @@ end
 
 task.delay(25, GH.finish)
 
-GH.lock = { url = "https://raw.githubusercontent.com/tinm4318-spec/Gonghub2/refs/heads/main/ownerlock", on = false, at = nil }
+GH.lock = {
+    url = "https://raw.githubusercontent.com/tinm4318-spec/Gonghub2/refs/heads/main/ownerlock",
+    api = "",
+    tokenFile = "gonghub_ownertoken.txt",
+    armed = false,
+    on = false,
+    at = nil,
+}
 
 function GH.isOwnerId(id)
     for _, v in ipairs(DevIds) do
@@ -182,11 +189,13 @@ function GH.lockFlag(force)
     local l = GH.lock
     if not force and l.at and os.clock() - l.at < 60 then return l.on end
     l.at = os.clock()
+    local target = (l.api ~= "" and l.api or l.url) .. "?t=" .. os.time()
     local ok, body = pcall(function()
-        return game:HttpGet(l.url .. "?t=" .. os.time(), true)
+        return game:HttpGet(target, true)
     end)
     if ok and type(body) == "string" then
-        l.on = body:lower():match("^%s*(%a+)") == "on"
+        local word = body:lower():match("^%s*(%a+)")
+        l.on = word == "on" or word == "true"
     end
     return l.on
 end
@@ -3284,6 +3293,71 @@ if devDevTab then
                 })
             end,
         })
+    end)
+end
+
+function GH.lockSet(v)
+    local function note(text)
+        WindUI:Notify({ Title = "Owner Lock", Content = text, Duration = 3 })
+    end
+    if GH.lock.api == "" then
+        note("Backend URL is not set.")
+        return false
+    end
+    if not _req then
+        note("This executor has no request function.")
+        return false
+    end
+    local okT, raw = pcall(readfile, GH.lock.tokenFile)
+    local token = okT and type(raw) == "string" and raw:match("^%s*(.-)%s*$") or ""
+    if token == "" then
+        note("Owner token is missing.")
+        return false
+    end
+    local ok, res = pcall(_req, {
+        Url = GH.lock.api,
+        Method = "POST",
+        Headers = { Authorization = token, ["Content-Type"] = "text/plain" },
+        Body = v and "true" or "false",
+    })
+    if not ok or type(res) ~= "table" then
+        note("Request failed.")
+        return false
+    end
+    if res.StatusCode == 200 then
+        GH.lock.on = v
+        GH.lock.at = os.clock()
+        note(v and "Owner Lock is ON." or "Owner Lock is OFF.")
+        return true
+    end
+    note("Server answered " .. tostring(res.StatusCode) .. (res.StatusCode == 403 and " (wrong token)." or "."))
+    return false
+end
+
+if devDevTab and GH.isOwnerId(localPlayer.UserId) then
+    pcall(function()
+        devDevTab:Input({
+            Title = "Owner Token",
+            Default = "",
+            Callback = function(v)
+                if type(v) ~= "string" or v == "" then return end
+                local ok = pcall(function() writefile(GH.lock.tokenFile, v) end)
+                WindUI:Notify({
+                    Title = "Owner Lock",
+                    Content = ok and "Token saved." or "Could not save the token.",
+                    Duration = 2,
+                })
+            end,
+        })
+        devDevTab:Toggle({
+            Title = "Owner Lock",
+            Value = GH.lock.api ~= "" and GH.lockFlag(true) or false,
+            Callback = function(v)
+                if not GH.lock.armed then return end
+                GH.lockSet(v)
+            end,
+        })
+        task.delay(2, function() GH.lock.armed = true end)
     end)
 end
 
