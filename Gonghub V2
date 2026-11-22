@@ -3288,12 +3288,21 @@ if devDevTab then
                 local flag = GH.lockFlag(true)
                 WindUI:Notify({
                     Title = "Owner Lock",
-                    Content = "Lock file: " .. (flag and "on" or "off") .. "\nOwner in server: " .. (GH.ownerPresent() and "yes" or "no"),
-                    Duration = 4,
+                    Content = "Lock: " .. (flag and "on" or "off") .. "\nOwner in server: " .. (GH.ownerPresent() and "yes" or "no") .. "\nAPI: " .. GH.lockProbe(),
+                    Duration = 6,
                 })
             end,
         })
     end)
+end
+
+function GH.lockProbe()
+    if GH.lock.api == "" then return "not set" end
+    if not _req then return "no request function" end
+    local ok, res = pcall(_req, { Url = GH.lock.api .. "?t=" .. os.time(), Method = "GET" })
+    if not ok or type(res) ~= "table" then return "request failed" end
+    local body = type(res.Body) == "string" and (res.Body:sub(1, 40):gsub("%s+", " ")) or ""
+    return "HTTP " .. tostring(res.StatusCode) .. " " .. body
 end
 
 function GH.lockSet(v)
@@ -3330,7 +3339,8 @@ function GH.lockSet(v)
         note(v and "Owner Lock is ON." or "Owner Lock is OFF.")
         return true
     end
-    note("Server answered " .. tostring(res.StatusCode) .. (res.StatusCode == 403 and " (wrong token)." or "."))
+    local detail = type(res.Body) == "string" and (res.Body:sub(1, 40):gsub("%s+", " ")) or ""
+    note("Server answered " .. tostring(res.StatusCode) .. (res.StatusCode == 403 and " (wrong token)" or "") .. ": " .. detail)
     return false
 end
 
