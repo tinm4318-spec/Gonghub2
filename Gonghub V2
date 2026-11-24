@@ -1,501 +1,176 @@
+-- Deobfuscated by AI because of how trash it is
+
 local Players = game:GetService("Players")
-local CoreGui = game:GetService("CoreGui")
 local UserInputService = game:GetService("UserInputService")
 
-local localPlayer = Players.LocalPlayer
-local playerMouse = localPlayer:GetMouse()
-local brickFolder = workspace.Bricks
+local LocalPlayer = Players.LocalPlayer
 
-local GUI = {}
+pcall(function()
+    LocalPlayer.PlayerGui:FindFirstChild("RichTextMaker"):Destroy()
+end)
 
-GUI.ScreenGui = Instance.new("ScreenGui", CoreGui)
-GUI.ScreenGui.Name = "RotateToolGUI"
-GUI.ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-GUI.ScreenGui.Enabled = false
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "RichTextMaker"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer.PlayerGui
 
-GUI.Background = Instance.new("Frame", GUI.ScreenGui)
-GUI.Background.Active = true
-GUI.Background.BorderSizePixel = 0
-GUI.Background.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-GUI.Background.BackgroundTransparency = 0.55
-GUI.Background.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.Background.Size = UDim2.new(0, 230, 0, 300)
-GUI.Background.Position = UDim2.new(0.5, 250, 0.5, -20)
-GUI.Background.Name = "Background"
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 430, 0, 290)
+MainFrame.Position = UDim2.new(0.5, -215, 0.5, -145)
+MainFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
 
-local bgCorner = Instance.new("UICorner", GUI.Background)
-bgCorner.CornerRadius = UDim.new(0, 16)
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 12)
+MainCorner.Parent = MainFrame
 
-local bgStroke = Instance.new("UIStroke", GUI.Background)
-bgStroke.Thickness = 1
-bgStroke.Color = Color3.fromRGB(255, 255, 255)
-bgStroke.Transparency = 0.75
+local Title = Instance.new("TextLabel")
+Title.BackgroundTransparency = 1
+Title.Size = UDim2.new(1, 0, 0, 25)
+Title.Position = UDim2.new(0, 8, 0, 5)
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Text = "Script Made By Sanji/Optimus_Mango"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 17
+Title.Font = Enum.Font.FredokaOne
+Title.Parent = MainFrame
 
-GUI.TitleLabel = Instance.new("TextLabel", GUI.Background)
-GUI.TitleLabel.TextWrapped = true
-GUI.TitleLabel.ZIndex = 2
-GUI.TitleLabel.BorderSizePixel = 0
-GUI.TitleLabel.TextScaled = true
-GUI.TitleLabel.BackgroundTransparency = 1
-GUI.TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.TitleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.TitleLabel.Size = UDim2.new(0, 210, 0, 40)
-GUI.TitleLabel.Text = "Rotate"
-GUI.TitleLabel.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
-GUI.TitleLabel.Position = UDim2.new(0.5, 0, 0.5, -120)
+local InputBox = Instance.new("TextBox")
+InputBox.Size = UDim2.new(1, -20, 0, 40)
+InputBox.Position = UDim2.new(0, 10, 0, 45)
+InputBox.PlaceholderText = "Type something..."
+InputBox.Text = ""
+InputBox.ClearTextOnFocus = false
+InputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+InputBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+InputBox.TextSize = 18
+InputBox.Font = Enum.Font.FredokaOne
+InputBox.Parent = MainFrame
 
-GUI.CustomizationsFrame = Instance.new("Frame", GUI.Background)
-GUI.CustomizationsFrame.ZIndex = 2
-GUI.CustomizationsFrame.BorderSizePixel = 0
-GUI.CustomizationsFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.CustomizationsFrame.BackgroundTransparency = 0.92
-GUI.CustomizationsFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.CustomizationsFrame.Size = UDim2.new(0, 210, 0, 230)
-GUI.CustomizationsFrame.Position = UDim2.new(0.5, 0, 0.5, 26)
+local InputCorner = Instance.new("UICorner")
+InputCorner.CornerRadius = UDim.new(0, 10)
+InputCorner.Parent = InputBox
 
-local customCorner = Instance.new("UICorner", GUI.CustomizationsFrame)
-customCorner.CornerRadius = UDim.new(0, 12)
+local OutputBox = Instance.new("TextBox")
+OutputBox.Size = UDim2.new(1, -20, 0, 100)
+OutputBox.Position = UDim2.new(0, 10, 0, 95)
+OutputBox.Text = ""
+OutputBox.ClearTextOnFocus = false
+OutputBox.MultiLine = true
+OutputBox.TextWrapped = true
+OutputBox.TextXAlignment = Enum.TextXAlignment.Left
+OutputBox.TextYAlignment = Enum.TextYAlignment.Top
+OutputBox.TextEditable = false
+OutputBox.RichText = true
+OutputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+OutputBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+OutputBox.TextSize = 18
+OutputBox.Font = Enum.Font.FredokaOne
+OutputBox.Parent = MainFrame
 
-local customStroke = Instance.new("UIStroke", GUI.CustomizationsFrame)
-customStroke.Thickness = 1
-customStroke.Color = Color3.fromRGB(255, 255, 255)
-customStroke.Transparency = 0.85
+local OutputCorner = Instance.new("UICorner")
+OutputCorner.CornerRadius = UDim.new(0, 10)
+OutputCorner.Parent = OutputBox
 
-GUI.AngleTextBox = Instance.new("TextBox", GUI.CustomizationsFrame)
-GUI.AngleTextBox.ZIndex = 3
-GUI.AngleTextBox.BorderSizePixel = 0
-GUI.AngleTextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.AngleTextBox.TextScaled = true
-GUI.AngleTextBox.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.AngleTextBox.BackgroundTransparency = 0.9
-GUI.AngleTextBox.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.AngleTextBox.Size = UDim2.new(0, 180, 0, 50)
-GUI.AngleTextBox.Position = UDim2.new(0.5, 0, 0.5, -75)
-GUI.AngleTextBox.PlaceholderText = "15"
-GUI.AngleTextBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
-GUI.AngleTextBox.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
+local function FormatText(text)
+    local result = ""
 
-local boxCorner = Instance.new("UICorner", GUI.AngleTextBox)
-boxCorner.CornerRadius = UDim.new(0, 10)
+    for index = 1, #text do
+        local character = text:sub(index, index)
 
-local boxStroke = Instance.new("UIStroke", GUI.AngleTextBox)
-boxStroke.Thickness = 1
-boxStroke.Color = Color3.fromRGB(255, 255, 255)
-boxStroke.Transparency = 0.8
-
-GUI.AngleLabel = Instance.new("TextLabel", GUI.CustomizationsFrame)
-GUI.AngleLabel.TextWrapped = true
-GUI.AngleLabel.ZIndex = 3
-GUI.AngleLabel.TextColor3 = Color3.fromRGB(200, 200, 205)
-GUI.AngleLabel.TextScaled = true
-GUI.AngleLabel.BackgroundTransparency = 1
-GUI.AngleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.AngleLabel.Size = UDim2.new(0, 180, 0, 25)
-GUI.AngleLabel.Text = "Rotation Angle: 15"
-GUI.AngleLabel.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
-GUI.AngleLabel.Position = UDim2.new(0.5, 0, 0.5, -30)
-
-GUI.ConfirmButton = Instance.new("TextButton", GUI.CustomizationsFrame)
-GUI.ConfirmButton.ZIndex = 3
-GUI.ConfirmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.ConfirmButton.TextScaled = true
-GUI.ConfirmButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.ConfirmButton.BackgroundTransparency = 0.85
-GUI.ConfirmButton.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.ConfirmButton.Size = UDim2.new(0, 180, 0, 50)
-GUI.ConfirmButton.Text = "Confirm"
-GUI.ConfirmButton.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
-GUI.ConfirmButton.Position = UDim2.new(0.5, 0, 0.5, 40)
-
-local btnCorner = Instance.new("UICorner", GUI.ConfirmButton)
-btnCorner.CornerRadius = UDim.new(0, 10)
-
-local btnStroke = Instance.new("UIStroke", GUI.ConfirmButton)
-btnStroke.Thickness = 1
-btnStroke.Color = Color3.fromRGB(255, 255, 255)
-btnStroke.Transparency = 0.7
-
-Instance.new("UIDragDetector", GUI.Background)
-
-local function createRotateTool()
-    local rotateTool = Instance.new("Tool")
-    rotateTool.Name = "Rotation Tool"
-    rotateTool.RequiresHandle = false
-
-    local snapAngle = 15
-    local selectedPart = nil
-    local ghostPart = nil
-    local handlePart = nil
-    local dragStartCFrame = nil
-
-    local arcHandles = Instance.new("ArcHandles")
-    arcHandles.Parent = CoreGui
-
-    local selectionBox = Instance.new("SelectionBox")
-    selectionBox.LineThickness = 0.05
-    selectionBox.SurfaceTransparency = 1
-    selectionBox.Color3 = Color3.fromRGB(255, 255, 255)
-    selectionBox.Parent = CoreGui
-
-    GUI.AngleTextBox:GetPropertyChangedSignal("Text"):Connect(function()
-        local text = GUI.AngleTextBox.Text
-        local num = tonumber(text)
-        if text == "" then
-            snapAngle = 15
-            GUI.AngleLabel.Text = "Rotation Angle: 15"
-        elseif num then
-            snapAngle = num
-            GUI.AngleLabel.Text = "Rotation Angle: " .. tostring(num)
+        if index % 2 == 0 then
+            result = result .. "<b>" .. string.lower(character) .. "</b>"
+        else
+            result = result .. string.lower(character)
         end
-    end)
-
-    local function clearSelection()
-        if ghostPart then ghostPart:Destroy() end
-        if handlePart then handlePart:Destroy() end
-        ghostPart = nil
-        handlePart = nil
-        selectionBox.Adornee = nil
-        arcHandles.Adornee = nil
-        selectedPart = nil
     end
 
-    rotateTool.Equipped:Connect(function()
-        GUI.ScreenGui.Enabled = true
-    end)
-
-    rotateTool.Unequipped:Connect(function()
-        GUI.ScreenGui.Enabled = false
-        clearSelection()
-        dragStartCFrame = nil
-    end)
-
-    playerMouse.Button1Down:Connect(function()
-        if not GUI.ScreenGui.Enabled then return end
-        local hitPart = playerMouse.Target
-        
-        if hitPart and hitPart:IsDescendantOf(brickFolder) and selectedPart ~= hitPart then
-            clearSelection()
-            selectedPart = hitPart
-
-            ghostPart = selectedPart:Clone()
-            ghostPart.Size = ghostPart.Size + Vector3.new(0.01, 0.01, 0.01)
-            ghostPart.Transparency = 0.5
-            ghostPart.Anchored = true
-            ghostPart.CanCollide = false
-            ghostPart.Parent = workspace
-
-            handlePart = selectedPart:Clone()
-            handlePart.Size = selectedPart.Size + Vector3.new(0.01, 0.01, 0.01)
-            handlePart.Transparency = 1
-            handlePart.Anchored = true
-            handlePart.CanCollide = false
-            handlePart.Parent = workspace
-
-            selectionBox.Adornee = ghostPart
-            arcHandles.Adornee = handlePart
-        end
-    end)
-
-    arcHandles.MouseButton1Down:Connect(function(axis)
-        if not selectedPart or not handlePart then return end
-        dragStartCFrame = handlePart.CFrame
-        arcHandles.Axes = Axes.new(axis)
-    end)
-
-    arcHandles.MouseDrag:Connect(function(axis, relativeAngle)
-        if not ghostPart or not dragStartCFrame then return end
-        local snapped = math.rad(math.round(math.deg(relativeAngle) / snapAngle) * snapAngle)
-        local rx, ry, rz = 0, 0, 0
-        if axis == Enum.Axis.X then rx = snapped
-        elseif axis == Enum.Axis.Y then ry = snapped
-        elseif axis == Enum.Axis.Z then rz = snapped end
-
-        local newCFrame = dragStartCFrame * CFrame.Angles(rx, ry, rz)
-        ghostPart.CFrame = newCFrame
-        handlePart.CFrame = newCFrame
-    end)
-
-    arcHandles.MouseButton1Up:Connect(function()
-        arcHandles.Axes = Axes.new(Enum.Axis.X, Enum.Axis.Y, Enum.Axis.Z)
-    end)
-
-    local function executeAction()
-        if not ghostPart or not selectedPart then return end
-        local targetCFrame = ghostPart.CFrame
-        local partToRotate = selectedPart
-
-        clearSelection()
-        
-        partToRotate.CFrame = targetCFrame
-    end
-
-    UserInputService.InputBegan:Connect(function(input, gameProcessed)
-        if gameProcessed then return end
-        if input.KeyCode == Enum.KeyCode.Q and GUI.ScreenGui.Enabled then
-            executeAction()
-        end
-    end)
-
-    GUI.ConfirmButton.MouseButton1Click:Connect(function()
-        executeAction()
-    end)
-
-    rotateTool.Parent = localPlayer.Backpack
+    return result
 end
 
-if localPlayer.Character then
-    createRotateTool()
-else
-    localPlayer.CharacterAdded:Wait()
-    createRotateTool()
-endlocal Players = game:GetService("Players")
-local CoreGui = game:GetService("CoreGui")
-local UserInputService = game:GetService("UserInputService")
+local SubmitButton = Instance.new("TextButton")
+SubmitButton.Size = UDim2.new(0.47, -5, 0, 38)
+SubmitButton.Position = UDim2.new(0, 10, 1, -80)
+SubmitButton.Text = "Submit"
+SubmitButton.BackgroundColor3 = Color3.fromRGB(70, 120, 255)
+SubmitButton.TextColor3 = Color3.new(1, 1, 1)
+SubmitButton.TextSize = 18
+SubmitButton.Font = Enum.Font.FredokaOne
+SubmitButton.Parent = MainFrame
 
-local localPlayer = Players.LocalPlayer
-local playerMouse = localPlayer:GetMouse()
-local brickFolder = workspace.Bricks
+local SubmitCorner = Instance.new("UICorner")
+SubmitCorner.CornerRadius = UDim.new(0, 10)
+SubmitCorner.Parent = SubmitButton
 
-local GUI = {}
+local CopyButton = Instance.new("TextButton")
+CopyButton.Size = UDim2.new(0.47, -5, 0, 38)
+CopyButton.Position = UDim2.new(0.53, 0, 1, -80)
+CopyButton.Text = "Copy"
+CopyButton.BackgroundColor3 = Color3.fromRGB(70, 200, 120)
+CopyButton.TextColor3 = Color3.new(1, 1, 1)
+CopyButton.TextSize = 18
+CopyButton.Font = Enum.Font.FredokaOne
+CopyButton.Parent = MainFrame
 
-GUI.ScreenGui = Instance.new("ScreenGui", CoreGui)
-GUI.ScreenGui.Name = "RotateToolGUI"
-GUI.ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-GUI.ScreenGui.Enabled = false
+local CopyCorner = Instance.new("UICorner")
+CopyCorner.CornerRadius = UDim.new(0, 10)
+CopyCorner.Parent = CopyButton
 
-GUI.Background = Instance.new("Frame", GUI.ScreenGui)
-GUI.Background.Active = true
-GUI.Background.BorderSizePixel = 0
-GUI.Background.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-GUI.Background.BackgroundTransparency = 0.55
-GUI.Background.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.Background.Size = UDim2.new(0, 230, 0, 300)
-GUI.Background.Position = UDim2.new(0.5, 250, 0.5, -20)
-GUI.Background.Name = "Background"
+local Footer = Instance.new("TextLabel")
+Footer.BackgroundTransparency = 1
+Footer.Size = UDim2.new(1, -10, 0, 20)
+Footer.Position = UDim2.new(0, 8, 1, -25)
+Footer.TextXAlignment = Enum.TextXAlignment.Left
+Footer.Text = "ONLY WORKS ON SIGNS AND SPRAY"
+Footer.TextColor3 = Color3.fromRGB(220, 220, 220)
+Footer.TextSize = 15
+Footer.Font = Enum.Font.FredokaOne
+Footer.Parent = MainFrame
 
-local bgCorner = Instance.new("UICorner", GUI.Background)
-bgCorner.CornerRadius = UDim.new(0, 16)
+local TweenService = game:GetService("TweenService")
 
-local bgStroke = Instance.new("UIStroke", GUI.Background)
-bgStroke.Thickness = 1
-bgStroke.Color = Color3.fromRGB(255, 255, 255)
-bgStroke.Transparency = 0.75
+local function AnimateButton(button)
+    local shrinkTween = TweenService:Create(
+        button,
+        TweenInfo.new(0.08),
+        {
+            Size = button.Size - UDim2.new(0, 4, 0, 4)
+        }
+    )
 
-GUI.TitleLabel = Instance.new("TextLabel", GUI.Background)
-GUI.TitleLabel.TextWrapped = true
-GUI.TitleLabel.ZIndex = 2
-GUI.TitleLabel.BorderSizePixel = 0
-GUI.TitleLabel.TextScaled = true
-GUI.TitleLabel.BackgroundTransparency = 1
-GUI.TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.TitleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.TitleLabel.Size = UDim2.new(0, 210, 0, 40)
-GUI.TitleLabel.Text = "Rotate"
-GUI.TitleLabel.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
-GUI.TitleLabel.Position = UDim2.new(0.5, 0, 0.5, -120)
+    local restoreTween = TweenService:Create(
+        button,
+        TweenInfo.new(0.08),
+        {
+            Size = button.Size
+        }
+    )
 
-GUI.CustomizationsFrame = Instance.new("Frame", GUI.Background)
-GUI.CustomizationsFrame.ZIndex = 2
-GUI.CustomizationsFrame.BorderSizePixel = 0
-GUI.CustomizationsFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.CustomizationsFrame.BackgroundTransparency = 0.92
-GUI.CustomizationsFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.CustomizationsFrame.Size = UDim2.new(0, 210, 0, 230)
-GUI.CustomizationsFrame.Position = UDim2.new(0.5, 0, 0.5, 26)
-
-local customCorner = Instance.new("UICorner", GUI.CustomizationsFrame)
-customCorner.CornerRadius = UDim.new(0, 12)
-
-local customStroke = Instance.new("UIStroke", GUI.CustomizationsFrame)
-customStroke.Thickness = 1
-customStroke.Color = Color3.fromRGB(255, 255, 255)
-customStroke.Transparency = 0.85
-
-GUI.AngleTextBox = Instance.new("TextBox", GUI.CustomizationsFrame)
-GUI.AngleTextBox.ZIndex = 3
-GUI.AngleTextBox.BorderSizePixel = 0
-GUI.AngleTextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.AngleTextBox.TextScaled = true
-GUI.AngleTextBox.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.AngleTextBox.BackgroundTransparency = 0.9
-GUI.AngleTextBox.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.AngleTextBox.Size = UDim2.new(0, 180, 0, 50)
-GUI.AngleTextBox.Position = UDim2.new(0.5, 0, 0.5, -75)
-GUI.AngleTextBox.PlaceholderText = "15"
-GUI.AngleTextBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
-GUI.AngleTextBox.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
-
-local boxCorner = Instance.new("UICorner", GUI.AngleTextBox)
-boxCorner.CornerRadius = UDim.new(0, 10)
-
-local boxStroke = Instance.new("UIStroke", GUI.AngleTextBox)
-boxStroke.Thickness = 1
-boxStroke.Color = Color3.fromRGB(255, 255, 255)
-boxStroke.Transparency = 0.8
-
-GUI.AngleLabel = Instance.new("TextLabel", GUI.CustomizationsFrame)
-GUI.AngleLabel.TextWrapped = true
-GUI.AngleLabel.ZIndex = 3
-GUI.AngleLabel.TextColor3 = Color3.fromRGB(200, 200, 205)
-GUI.AngleLabel.TextScaled = true
-GUI.AngleLabel.BackgroundTransparency = 1
-GUI.AngleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.AngleLabel.Size = UDim2.new(0, 180, 0, 25)
-GUI.AngleLabel.Text = "Rotation Angle: 15"
-GUI.AngleLabel.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
-GUI.AngleLabel.Position = UDim2.new(0.5, 0, 0.5, -30)
-
-GUI.ConfirmButton = Instance.new("TextButton", GUI.CustomizationsFrame)
-GUI.ConfirmButton.ZIndex = 3
-GUI.ConfirmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.ConfirmButton.TextScaled = true
-GUI.ConfirmButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.ConfirmButton.BackgroundTransparency = 0.85
-GUI.ConfirmButton.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.ConfirmButton.Size = UDim2.new(0, 180, 0, 50)
-GUI.ConfirmButton.Text = "Confirm"
-GUI.ConfirmButton.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
-GUI.ConfirmButton.Position = UDim2.new(0.5, 0, 0.5, 40)
-
-local btnCorner = Instance.new("UICorner", GUI.ConfirmButton)
-btnCorner.CornerRadius = UDim.new(0, 10)
-
-local btnStroke = Instance.new("UIStroke", GUI.ConfirmButton)
-btnStroke.Thickness = 1
-btnStroke.Color = Color3.fromRGB(255, 255, 255)
-btnStroke.Transparency = 0.7
-
-Instance.new("UIDragDetector", GUI.Background)
-
-local function createRotateTool()
-    local rotateTool = Instance.new("Tool")
-    rotateTool.Name = "Rotation Tool"
-    rotateTool.RequiresHandle = false
-
-    local snapAngle = 15
-    local selectedPart = nil
-    local ghostPart = nil
-    local handlePart = nil
-    local dragStartCFrame = nil
-
-    local arcHandles = Instance.new("ArcHandles")
-    arcHandles.Parent = CoreGui
-
-    local selectionBox = Instance.new("SelectionBox")
-    selectionBox.LineThickness = 0.05
-    selectionBox.SurfaceTransparency = 1
-    selectionBox.Color3 = Color3.fromRGB(255, 255, 255)
-    selectionBox.Parent = CoreGui
-
-    GUI.AngleTextBox:GetPropertyChangedSignal("Text"):Connect(function()
-        local text = GUI.AngleTextBox.Text
-        local num = tonumber(text)
-        if text == "" then
-            snapAngle = 15
-            GUI.AngleLabel.Text = "Rotation Angle: 15"
-        elseif num then
-            snapAngle = num
-            GUI.AngleLabel.Text = "Rotation Angle: " .. tostring(num)
-        end
-    end)
-
-    local function clearSelection()
-        if ghostPart then ghostPart:Destroy() end
-        if handlePart then handlePart:Destroy() end
-        ghostPart = nil
-        handlePart = nil
-        selectionBox.Adornee = nil
-        arcHandles.Adornee = nil
-        selectedPart = nil
-    end
-
-    rotateTool.Equipped:Connect(function()
-        GUI.ScreenGui.Enabled = true
-    end)
-
-    rotateTool.Unequipped:Connect(function()
-        GUI.ScreenGui.Enabled = false
-        clearSelection()
-        dragStartCFrame = nil
-    end)
-
-    playerMouse.Button1Down:Connect(function()
-        if not GUI.ScreenGui.Enabled then return end
-        local hitPart = playerMouse.Target
-        
-        if hitPart and hitPart:IsDescendantOf(brickFolder) and selectedPart ~= hitPart then
-            clearSelection()
-            selectedPart = hitPart
-
-            ghostPart = selectedPart:Clone()
-            ghostPart.Size = ghostPart.Size + Vector3.new(0.01, 0.01, 0.01)
-            ghostPart.Transparency = 0.5
-            ghostPart.Anchored = true
-            ghostPart.CanCollide = false
-            ghostPart.Parent = workspace
-
-            handlePart = selectedPart:Clone()
-            handlePart.Size = selectedPart.Size + Vector3.new(0.01, 0.01, 0.01)
-            handlePart.Transparency = 1
-            handlePart.Anchored = true
-            handlePart.CanCollide = false
-            handlePart.Parent = workspace
-
-            selectionBox.Adornee = ghostPart
-            arcHandles.Adornee = handlePart
-        end
-    end)
-
-    arcHandles.MouseButton1Down:Connect(function(axis)
-        if not selectedPart or not handlePart then return end
-        dragStartCFrame = handlePart.CFrame
-        arcHandles.Axes = Axes.new(axis)
-    end)
-
-    arcHandles.MouseDrag:Connect(function(axis, relativeAngle)
-        if not ghostPart or not dragStartCFrame then return end
-        local snapped = math.rad(math.round(math.deg(relativeAngle) / snapAngle) * snapAngle)
-        local rx, ry, rz = 0, 0, 0
-        if axis == Enum.Axis.X then rx = snapped
-        elseif axis == Enum.Axis.Y then ry = snapped
-        elseif axis == Enum.Axis.Z then rz = snapped end
-
-        local newCFrame = dragStartCFrame * CFrame.Angles(rx, ry, rz)
-        ghostPart.CFrame = newCFrame
-        handlePart.CFrame = newCFrame
-    end)
-
-    arcHandles.MouseButton1Up:Connect(function()
-        arcHandles.Axes = Axes.new(Enum.Axis.X, Enum.Axis.Y, Enum.Axis.Z)
-    end)
-
-    local function executeAction()
-        if not ghostPart or not selectedPart then return end
-        local targetCFrame = ghostPart.CFrame
-        local partToRotate = selectedPart
-
-        clearSelection()
-        
-        partToRotate.CFrame = targetCFrame
-    end
-
-    UserInputService.InputBegan:Connect(function(input, gameProcessed)
-        if gameProcessed then return end
-        if input.KeyCode == Enum.KeyCode.Q and GUI.ScreenGui.Enabled then
-            executeAction()
-        end
-    end)
-
-    GUI.ConfirmButton.MouseButton1Click:Connect(function()
-        executeAction()
-    end)
-
-    rotateTool.Parent = localPlayer.Backpack
+    shrinkTween:Play()
+    shrinkTween.Completed:Wait()
+    restoreTween:Play()
 end
 
-if localPlayer.Character then
-    createRotateTool()
-else
-    localPlayer.CharacterAdded:Wait()
-    createRotateTool()
-end
+SubmitButton.MouseButton1Click:Connect(function()
+    AnimateButton(SubmitButton)
+    OutputBox.Text = FormatText(InputBox.Text)
+end)
+
+CopyButton.MouseButton1Click:Connect(function()
+    AnimateButton(CopyButton)
+
+    if setclipboard then
+        setclipboard(OutputBox.Text)
+
+        CopyButton.Text = "Copied!"
+        task.wait(1)
+        CopyButton.Text = "Copy"
+    else
+        CopyButton.Text = "Unsupported"
+        task.wait(1)
+        CopyButton.Text = "Copy"
+    end
+end)
