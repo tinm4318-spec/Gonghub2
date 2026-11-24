@@ -1,251 +1,890 @@
-local Players = game:GetService("Players")
-local CoreGui = game:GetService("CoreGui")
-local UserInputService = game:GetService("UserInputService")
+local inverses = {
+	[Enum.NormalId.Top] = Enum.NormalId.Bottom,
+	[Enum.NormalId.Bottom] = Enum.NormalId.Top,
+	[Enum.NormalId.Front] = Enum.NormalId.Back,
+	[Enum.NormalId.Back] = Enum.NormalId.Front,
+	[Enum.NormalId.Right] = Enum.NormalId.Left,
+	[Enum.NormalId.Left] = Enum.NormalId.Right,
+}
+local power = 999999
+local rotooltype = {name="Rotate"}
+local roundNumber = 15
+local lspeedNumber = 50
+local rspeedNumber = 50
 
-local localPlayer = Players.LocalPlayer
-local playerMouse = localPlayer:GetMouse()
-local brickFolder = workspace.Bricks
+local m = (1/3)/1.5
+local gs = game:GetService("GeometryService")
 
-local GUI = {}
-
-GUI.ScreenGui = Instance.new("ScreenGui", CoreGui)
-GUI.ScreenGui.Name = "RotateToolGUI"
-GUI.ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-GUI.ScreenGui.Enabled = false
-
-GUI.Background = Instance.new("Frame", GUI.ScreenGui)
-GUI.Background.Active = true
-GUI.Background.BorderSizePixel = 0
-GUI.Background.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-GUI.Background.BackgroundTransparency = 0.55
-GUI.Background.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.Background.Size = UDim2.new(0, 230, 0, 300)
-GUI.Background.Position = UDim2.new(0.5, 250, 0.5, -20)
-GUI.Background.Name = "Background"
-
-local bgCorner = Instance.new("UICorner", GUI.Background)
-bgCorner.CornerRadius = UDim.new(0, 16)
-
-local bgStroke = Instance.new("UIStroke", GUI.Background)
-bgStroke.Thickness = 1
-bgStroke.Color = Color3.fromRGB(255, 255, 255)
-bgStroke.Transparency = 0.75
-
-GUI.TitleLabel = Instance.new("TextLabel", GUI.Background)
-GUI.TitleLabel.TextWrapped = true
-GUI.TitleLabel.ZIndex = 2
-GUI.TitleLabel.BorderSizePixel = 0
-GUI.TitleLabel.TextScaled = true
-GUI.TitleLabel.BackgroundTransparency = 1
-GUI.TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.TitleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.TitleLabel.Size = UDim2.new(0, 210, 0, 40)
-GUI.TitleLabel.Text = "Rotate"
-GUI.TitleLabel.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
-GUI.TitleLabel.Position = UDim2.new(0.5, 0, 0.5, -120)
-
-GUI.CustomizationsFrame = Instance.new("Frame", GUI.Background)
-GUI.CustomizationsFrame.ZIndex = 2
-GUI.CustomizationsFrame.BorderSizePixel = 0
-GUI.CustomizationsFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.CustomizationsFrame.BackgroundTransparency = 0.92
-GUI.CustomizationsFrame.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.CustomizationsFrame.Size = UDim2.new(0, 210, 0, 230)
-GUI.CustomizationsFrame.Position = UDim2.new(0.5, 0, 0.5, 26)
-
-local customCorner = Instance.new("UICorner", GUI.CustomizationsFrame)
-customCorner.CornerRadius = UDim.new(0, 12)
-
-local customStroke = Instance.new("UIStroke", GUI.CustomizationsFrame)
-customStroke.Thickness = 1
-customStroke.Color = Color3.fromRGB(255, 255, 255)
-customStroke.Transparency = 0.85
-
-GUI.AngleTextBox = Instance.new("TextBox", GUI.CustomizationsFrame)
-GUI.AngleTextBox.ZIndex = 3
-GUI.AngleTextBox.BorderSizePixel = 0
-GUI.AngleTextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.AngleTextBox.TextScaled = true
-GUI.AngleTextBox.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.AngleTextBox.BackgroundTransparency = 0.9
-GUI.AngleTextBox.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.AngleTextBox.Size = UDim2.new(0, 180, 0, 50)
-GUI.AngleTextBox.Position = UDim2.new(0.5, 0, 0.5, -75)
-GUI.AngleTextBox.PlaceholderText = "15"
-GUI.AngleTextBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
-GUI.AngleTextBox.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
-
-local boxCorner = Instance.new("UICorner", GUI.AngleTextBox)
-boxCorner.CornerRadius = UDim.new(0, 10)
-
-local boxStroke = Instance.new("UIStroke", GUI.AngleTextBox)
-boxStroke.Thickness = 1
-boxStroke.Color = Color3.fromRGB(255, 255, 255)
-boxStroke.Transparency = 0.8
-
-GUI.AngleLabel = Instance.new("TextLabel", GUI.CustomizationsFrame)
-GUI.AngleLabel.TextWrapped = true
-GUI.AngleLabel.ZIndex = 3
-GUI.AngleLabel.TextColor3 = Color3.fromRGB(200, 200, 205)
-GUI.AngleLabel.TextScaled = true
-GUI.AngleLabel.BackgroundTransparency = 1
-GUI.AngleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.AngleLabel.Size = UDim2.new(0, 180, 0, 25)
-GUI.AngleLabel.Text = "Rotation Angle: 15"
-GUI.AngleLabel.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal)
-GUI.AngleLabel.Position = UDim2.new(0.5, 0, 0.5, -30)
-
-GUI.ConfirmButton = Instance.new("TextButton", GUI.CustomizationsFrame)
-GUI.ConfirmButton.ZIndex = 3
-GUI.ConfirmButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-GUI.ConfirmButton.TextScaled = true
-GUI.ConfirmButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-GUI.ConfirmButton.BackgroundTransparency = 0.85
-GUI.ConfirmButton.AnchorPoint = Vector2.new(0.5, 0.5)
-GUI.ConfirmButton.Size = UDim2.new(0, 180, 0, 50)
-GUI.ConfirmButton.Text = "Confirm"
-GUI.ConfirmButton.FontFace = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium, Enum.FontStyle.Normal)
-GUI.ConfirmButton.Position = UDim2.new(0.5, 0, 0.5, 40)
-
-local btnCorner = Instance.new("UICorner", GUI.ConfirmButton)
-btnCorner.CornerRadius = UDim.new(0, 10)
-
-local btnStroke = Instance.new("UIStroke", GUI.ConfirmButton)
-btnStroke.Thickness = 1
-btnStroke.Color = Color3.fromRGB(255, 255, 255)
-btnStroke.Transparency = 0.7
-
-Instance.new("UIDragDetector", GUI.Background)
-
-local function createRotateTool()
-    local rotateTool = Instance.new("Tool")
-    rotateTool.Name = "Rotation Tool"
-    rotateTool.RequiresHandle = false
-
-    local snapAngle = 15
-    local selectedPart = nil
-    local ghostPart = nil
-    local handlePart = nil
-    local dragStartCFrame = nil
-
-    local arcHandles = Instance.new("ArcHandles")
-    arcHandles.Parent = CoreGui
-
-    local selectionBox = Instance.new("SelectionBox")
-    selectionBox.LineThickness = 0.05
-    selectionBox.SurfaceTransparency = 1
-    selectionBox.Color3 = Color3.fromRGB(255, 255, 255)
-    selectionBox.Parent = CoreGui
-
-    GUI.AngleTextBox:GetPropertyChangedSignal("Text"):Connect(function()
-        local text = GUI.AngleTextBox.Text
-        local num = tonumber(text)
-        if text == "" then
-            snapAngle = 15
-            GUI.AngleLabel.Text = "Rotation Angle: 15"
-        elseif num then
-            snapAngle = num
-            GUI.AngleLabel.Text = "Rotation Angle: " .. tostring(num)
-        end
-    end)
-
-    local function clearSelection()
-        if ghostPart then ghostPart:Destroy() end
-        if handlePart then handlePart:Destroy() end
-        ghostPart = nil
-        handlePart = nil
-        selectionBox.Adornee = nil
-        arcHandles.Adornee = nil
-        selectedPart = nil
-    end
-
-    rotateTool.Equipped:Connect(function()
-        GUI.ScreenGui.Enabled = true
-    end)
-
-    rotateTool.Unequipped:Connect(function()
-        GUI.ScreenGui.Enabled = false
-        clearSelection()
-        dragStartCFrame = nil
-    end)
-
-    playerMouse.Button1Down:Connect(function()
-        if not GUI.ScreenGui.Enabled then return end
-        local hitPart = playerMouse.Target
-        
-        if hitPart and hitPart:IsDescendantOf(brickFolder) and selectedPart ~= hitPart then
-            clearSelection()
-            selectedPart = hitPart
-
-            ghostPart = selectedPart:Clone()
-            ghostPart.Size = ghostPart.Size + Vector3.new(0.01, 0.01, 0.01)
-            ghostPart.Transparency = 0.5
-            ghostPart.Anchored = true
-            ghostPart.CanCollide = false
-            ghostPart.Parent = workspace
-
-            handlePart = selectedPart:Clone()
-            handlePart.Size = selectedPart.Size + Vector3.new(0.01, 0.01, 0.01)
-            handlePart.Transparency = 1
-            handlePart.Anchored = true
-            handlePart.CanCollide = false
-            handlePart.Parent = workspace
-
-            selectionBox.Adornee = ghostPart
-            arcHandles.Adornee = handlePart
-        end
-    end)
-
-    arcHandles.MouseButton1Down:Connect(function(axis)
-        if not selectedPart or not handlePart then return end
-        dragStartCFrame = handlePart.CFrame
-        arcHandles.Axes = Axes.new(axis)
-    end)
-
-    arcHandles.MouseDrag:Connect(function(axis, relativeAngle)
-        if not ghostPart or not dragStartCFrame then return end
-        local snapped = math.rad(math.round(math.deg(relativeAngle) / snapAngle) * snapAngle)
-        local rx, ry, rz = 0, 0, 0
-        if axis == Enum.Axis.X then rx = snapped
-        elseif axis == Enum.Axis.Y then ry = snapped
-        elseif axis == Enum.Axis.Z then rz = snapped end
-
-        local newCFrame = dragStartCFrame * CFrame.Angles(rx, ry, rz)
-        ghostPart.CFrame = newCFrame
-        handlePart.CFrame = newCFrame
-    end)
-
-    arcHandles.MouseButton1Up:Connect(function()
-        arcHandles.Axes = Axes.new(Enum.Axis.X, Enum.Axis.Y, Enum.Axis.Z)
-    end)
-
-    local function executeAction()
-        if not ghostPart or not selectedPart then return end
-        local targetCFrame = ghostPart.CFrame
-        local partToRotate = selectedPart
-
-        clearSelection()
-        
-        partToRotate.CFrame = targetCFrame
-    end
-
-    UserInputService.InputBegan:Connect(function(input, gameProcessed)
-        if gameProcessed then return end
-        if input.KeyCode == Enum.KeyCode.Q and GUI.ScreenGui.Enabled then
-            executeAction()
-        end
-    end)
-
-    GUI.ConfirmButton.MouseButton1Click:Connect(function()
-        executeAction()
-    end)
-
-    rotateTool.Parent = localPlayer.Backpack
+function crep(offset,size)
+	if typeof(offset) == "Vector3" then
+		offset = CFrame.new(offset)
+	end
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.Position = getplrpos() + (offset.Position*m)
+	p.Material = Enum.Material.SmoothPlastic
+	p.Reflectance = 0.6
+	p.Size = (size and size*m) or Vector3.new(3*m,3*m,3*m)
+	return p
 end
 
-if localPlayer.Character then
-    createRotateTool()
-else
-    localPlayer.CharacterAdded:Wait()
-    createRotateTool()
+local p1 = crep(Vector3.zero)
+local p2 = crep(Vector3.new(0,-1.5,1.5),Vector3.new(3,6,6))
+p2.Shape = Enum.PartType.Cylinder
+
+function union(p1,p2s,un)
+	local po
+	if un then
+		po = gs:UnionAsync(p1,p2s)
+	else
+		po = gs:IntersectAsync(p1,p2s)
+	end
+	p1:Destroy()
+	for i,v in pairs(p2s) do
+		v:Destroy()
+	end
+	return po[1]
 end
+
+local w = union(p1,{p2})
+w.UsePartColor = true
+w.Name = "fbr"
+w.Color = Color3.fromRGB(0,0,255)
+m = 1/1.5
+local c4 = w:Clone()
+c4.Position = w.CFrame * Vector3.new(m,0,0)
+c4.Name = "fbl"
+c4.CFrame = c4.CFrame * CFrame.Angles(0,0,math.rad(180))
+c4.Color = Color3.fromRGB(0,255,0)
+local c3 = w:Clone()
+c3.Position = w.CFrame * Vector3.new(0,m,0)
+c3.Name = "ftr"
+c3.Color = Color3.fromRGB(255,255,255)
+local c5 = w:Clone()
+c5.Position = w.CFrame * Vector3.new(m,m,0)
+c5.Name = "ftl"
+c5.Color = Color3.fromRGB(255,0,0)
+local c1 = w:Clone()
+c1.Position = w.CFrame * Vector3.new(0,0,m)
+c1.Name = "bbr"
+c1.CFrame = c1.CFrame * CFrame.Angles(math.rad(180),0,0)
+c1.Color = Color3.fromRGB(0,255,0)
+local c7 = w:Clone()
+c7.Position = w.CFrame * Vector3.new(m,0,m)
+c7.Name = "bbl"
+c7.CFrame = c7.CFrame * CFrame.Angles(math.rad(180),0,0)
+c7.Color = Color3.fromRGB(0,0,255)
+local c2 = w:Clone()
+c2.Position = w.CFrame * Vector3.new(0,m,m)
+c2.Name = "btr"
+c2.CFrame = c2.CFrame * CFrame.Angles(math.rad(180),0,math.rad(180))
+c2.Color = Color3.fromRGB(255,0,0)
+local c6 = w:Clone()
+c6.Position = w.CFrame * Vector3.new(m,m,m)
+c6.Name = "btl"
+c6.CFrame = c6.CFrame * CFrame.Angles(math.rad(180),0,math.rad(180))
+c6.Color = Color3.fromRGB(255,255,255)
+w.CFrame = w.CFrame * CFrame.Angles(0,0,math.rad(180))
+local finished = union(w,{c1,c2,c3,c4,c5,c6,c7},true)
+finished.Anchored = false
+finished.CanCollide = false
+
+local rtool = Instance.new("Tool")
+rtool.Grip = CFrame.Angles(0,math.rad(180),0)
+rtool.Name = "Rotation Tool"
+
+local handle = Instance.new("Part")
+handle.Size = Vector3.one * 1.001
+handle.Transparency = 1
+handle.CanCollide = false
+handle.Name = "Handle"
+
+local we = Instance.new("Weld")
+we.Parent = handle
+we.C0 = CFrame.new(-m/2,-m/2,m/2)
+handle.Parent = rtool
+finished.Parent = handle
+
+local cbt = Instance.new("Beam")
+local ba0 = Instance.new("Attachment")
+local ba1 = Instance.new("Attachment")
+cbt.Attachment0 = ba0
+cbt.Attachment1 = ba1
+cbt.TextureLength = 6
+cbt.TextureMode = Enum.TextureMode.Static
+cbt.Texture = "rbxassetid://18498294"
+ba0.Name = "A0"
+ba1.Name = "A1"
+ba0.Parent = cbt
+ba1.Parent = cbt
+cbt.Parent = rtool
+
+function hover(part,cfr,override)
+	local occ = part.CanCollide
+	part.CanCollide = false
+	if rotooltype.name == "Rotate" or override then
+		local hoverpos = Instance.new("BodyPosition")
+		local hovergyr = Instance.new("BodyGyro")
+		hoverpos.MaxForce = Vector3.new(power,power,power)
+		hoverpos.P = power
+		hoverpos.D = 2500
+		hovergyr.MaxTorque = Vector3.new(power,power,power)
+		hovergyr.P = power
+		hovergyr.D = 6200
+		hoverpos.Position = cfr.Position
+		hovergyr.CFrame = cfr
+		if isnetworkowner(part) then
+			part.CFrame = cfr
+		end
+		local function delete(w)
+			coroutine.wrap(function()
+				task.wait(w or 0)
+				hoverpos:Destroy()
+				hovergyr:Destroy()
+			end)()
+			coroutine.wrap(function()
+				task.wait(1)
+				part.CanCollide = occ
+			end)()
+		end
+		hoverpos.Parent = part
+		hovergyr.Parent = part
+		return delete
+	elseif rotooltype.name == "Linear Velocity" then
+		local repeatpositioning = rs.RenderStepped:Connect(function()
+			part.CFrame = cfr
+			part.AssemblyLinearVelocity = (cfr * Vector3.new(0,0,-lspeedNumber)) - cfr.Position
+			part.AssemblyAngularVelocity = Vector3.zero
+		end)
+		local function delete(w)
+			repeatpositioning:Disconnect()
+			coroutine.wrap(function()
+				task.wait(1)
+				part.CanCollide = occ
+			end)()
+		end
+		return delete
+	end
+end
+
+local isnetworkowner = isnetworkowner or function(part)
+	if not part then
+		return false
+	end
+	if part.Anchored == true then
+		return false
+	end
+	if part.ReceiveAge == 0 then
+		return true
+	end
+	return false
+end
+
+function rotate(part,cframe,currentrtool)
+	if not equiptool("Build") or not equiptool("Delete") or not equiptool("Paint") then
+		return
+	end
+	local done = false
+	local done2 = false
+	local t = tick()+10
+	local p = nil
+	novel = true
+	repeat
+		teleportto(part.Position)
+		if part.Anchored and not gettag(part) then
+			settag(part,0.6)
+			local args = {
+				part,
+				Enum.NormalId.Top,
+				getplrpos(),
+				"material",
+				nil,
+				"anchor",
+				""
+			}
+			equiptool("Paint").Script.Event:FireServer(unpack(args))
+		end
+		localplr.SimulationRadius = math.max(localplr.SimulationRadius,100)
+		task.wait()
+	until isnetworkowner(part)
+	coroutine.wrap(function()
+		local cframe2 = cframe * CFrame.new(Vector3.new(0,part.Size.Y,0)) * cframe.Rotation
+		local d = hover(part,cframe2,true)
+		while not done and tick() < t do
+			task.wait()
+			part.CFrame = cframe2
+		end
+		d(5)
+	end)()
+	task.wait(0.5)
+	local s,e = pcall(function()
+		local args = {
+			part,
+			getplrpos()
+		}
+		coroutine.wrap(function()
+			equiptool("Delete").Script.Event:FireServer(unpack(args))
+		end)()
+		local nid = Enum.NormalId.Bottom
+		local args = {
+			part,
+			nid,
+			getplrpos(),
+			"normal"
+		}
+		coroutine.wrap(function()
+			equiptool("Build").Script.Event:FireServer(unpack(args))
+		end)()
+		p = cfolder[localplr.Name].ChildAdded:Wait()
+		p.CanCollide = false
+		repeat
+			teleportto(cframe.Position)
+			if p.Anchored and not gettag(p) then
+				settag(p,0.6)
+				local args = {
+					p,
+					Enum.NormalId.Top,
+					getplrpos(),
+					"material",
+					nil,
+					"anchor",
+					""
+				}
+				equiptool("Paint").Script.Event:FireServer(unpack(args))
+			end
+			localplr.SimulationRadius = math.max(localplr.SimulationRadius,100)
+			task.wait()
+		until isnetworkowner(p)
+		p.CanCollide = true
+		coroutine.wrap(function()
+			local d = hover(p,cframe)
+			repeat
+				task.wait()
+			until done2
+			d(5)
+		end)()
+		task.wait(1)
+		done = true
+		local args = {
+			p,
+			Enum.NormalId.Right,
+			getplrpos(),
+			"material",
+			nil,
+			"anchor",
+			""
+		}
+		equiptool("Paint").Script.Event:FireServer(unpack(args))
+	end)
+	novel = false
+	done = true
+	if not s then print(e) end
+	currentrtool.Parent = localplr.Character
+	task.wait(2)
+	done2 = true
+end
+
+local rotatehandles = Instance.new("ArcHandles")
+rotatehandles.Parent = game.CoreGui
+local selectionbox = Instance.new("SelectionBox")
+selectionbox.LineThickness = 0.05
+selectionbox.SurfaceTransparency = 1
+selectionbox.Parent = game.CoreGui
+table.insert(tools,{rotatehandles,selectionbox})
+
+local Shape = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local FrameStroke = Instance.new("UIStroke")
+local FrameStroke2 = Instance.new("UIStroke")
+local Corner = Instance.new("UICorner")
+local TitleButton = Instance.new("TextButton")
+local InputFrame = Instance.new("Frame")
+local InputCorner = Instance.new("UICorner")
+local ConfirmCorner = Instance.new("UICorner")
+local InputLabel = Instance.new("TextLabel")
+local TextBox = Instance.new("TextBox")
+local TextBoxCorner = Instance.new("UICorner")
+local CreatorLabel = Instance.new("TextLabel")
+local CreatorLabel2 = Instance.new("TextLabel")
+local ConfirmButton = Instance.new("TextButton")
+Shape.Name = "RotateAngleUi"
+Shape.Parent = game.CoreGui
+Shape.Enabled = false
+Shape.IgnoreGuiInset = true
+Shape.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = Shape
+MainFrame.AnchorPoint = Vector2.new(0.5, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+MainFrame.BackgroundTransparency = 0.5
+MainFrame.BorderColor3 = Color3.fromRGB(0, 0, 0)
+MainFrame.BorderSizePixel = 0
+MainFrame.Position = UDim2.new(0.5, 0, 0.03, 0)
+MainFrame.Size = UDim2.new(0, 200, 0, 200)
+FrameStroke.Name = "FrameStroke"
+FrameStroke.Parent = MainFrame
+FrameStroke.Color = Color3.fromRGB(128, 255, 128)
+FrameStroke.Thickness = 2
+FrameStroke.Transparency = 0
+Corner.CornerRadius = UDim.new(0.1, 0)
+Corner.Name = "Corner"
+Corner.Parent = MainFrame
+TitleButton.Name = "TitleButton"
+TitleButton.Parent = MainFrame
+TitleButton.AnchorPoint = Vector2.new(0.5, 0)
+TitleButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+TitleButton.BackgroundTransparency = 1.000
+TitleButton.BorderColor3 = Color3.fromRGB(0, 0, 0)
+TitleButton.BorderSizePixel = 0
+TitleButton.Position = UDim2.new(0.5, 0, 0.05, 0)
+TitleButton.Size = UDim2.new(0.9, 0, 0.15, 0)
+TitleButton.Font = Enum.Font.FredokaOne
+TitleButton.Text = "Rotate"
+TitleButton.TextColor3 = Color3.fromRGB(128, 255, 128)
+TitleButton.TextScaled = true
+TitleButton.TextSize = 14
+TitleButton.TextStrokeColor3 = Color3.fromRGB(64, 128, 64)
+TitleButton.TextStrokeTransparency = 0
+TitleButton.TextWrapped = true
+local arrow = Instance.new("ImageLabel")
+arrow.Size = UDim2.new(1,0,1,0)
+arrow.Image = "rbxthumb://type=Asset&id=139666305844535&w=420&h=420"
+arrow.BackgroundTransparency = 1
+arrow.AnchorPoint = Vector2.new(1,0)
+arrow.Position = UDim2.new(0.25,0,-0.1,0)
+arrow.ZIndex = 999
+arrow.Parent = MainFrame
+arrow.Visible = not cmdldata.ClickedRotoolSwitch
+InputCorner.CornerRadius = UDim.new(0.1, 0)
+InputCorner.Name = "InputCorner"
+InputCorner.Parent = InputFrame
+InputLabel.Name = "AngleLabel"
+InputLabel.Parent = InputFrame
+InputLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+InputLabel.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+InputLabel.BackgroundTransparency = 1.000
+InputLabel.BorderColor3 = Color3.fromRGB(0, 0, 0)
+InputLabel.BorderSizePixel = 0
+InputLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
+InputLabel.Size = UDim2.new(0.9, 0, 0.8, 0)
+InputLabel.Font = Enum.Font.FredokaOne
+InputLabel.Text = "Angle: 15"
+InputLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+InputLabel.TextScaled = true
+InputLabel.TextSize = 14
+InputLabel.TextStrokeColor3 = Color3.fromRGB(128, 128, 128)
+InputLabel.TextStrokeTransparency = 0
+InputLabel.TextWrapped = true
+TextBox.Parent = MainFrame
+TextBox.AnchorPoint = Vector2.new(0.5, 0)
+TextBox.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+TextBox.BackgroundTransparency = 0.200
+TextBox.BorderColor3 = Color3.fromRGB(0, 0, 0)
+TextBox.BorderSizePixel = 0
+TextBox.Position = UDim2.new(0.5, 0, 0.45, 0)
+TextBox.Size = UDim2.new(0.8, 0, 0.15, 0)
+TextBox.Font = Enum.Font.FredokaOne
+TextBox.PlaceholderColor3 = Color3.fromRGB(128, 128, 128)
+TextBox.PlaceholderText = "Type a number that the script will round nearest to!"
+TextBox.Text = ""
+TextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+TextBox.TextScaled = true
+TextBox.TextSize = 14.000
+TextBox.TextStrokeColor3 = Color3.fromRGB(64, 64, 64)
+TextBox.TextStrokeTransparency = 0.000
+TextBox.TextWrapped = true
+TextBox.ClearTextOnFocus = true
+TextBoxCorner.CornerRadius = UDim.new(0.1, 0)
+TextBoxCorner.Name = "TextBoxCorner"
+TextBoxCorner.Parent = TextBox
+CreatorLabel.Name = "CreatorLabel"
+CreatorLabel.Parent = MainFrame
+CreatorLabel.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+CreatorLabel.BackgroundTransparency = 1.000
+CreatorLabel.BorderColor3 = Color3.fromRGB(0, 0, 0)
+CreatorLabel.BorderSizePixel = 0
+CreatorLabel.Position = UDim2.new(0, 5, 1, -18)
+CreatorLabel.Size = UDim2.new(0, 100, 0, 15)
+CreatorLabel.Font = Enum.Font.FredokaOne
+CreatorLabel.Text = "UI By: Qilex"
+CreatorLabel.TextColor3 = Color3.fromRGB(128, 255, 128)
+CreatorLabel.TextScaled = true
+CreatorLabel.TextSize = 10.000
+CreatorLabel.TextStrokeColor3 = Color3.fromRGB(64, 128, 64)
+CreatorLabel.TextStrokeTransparency = 0.000
+CreatorLabel.TextWrapped = true
+CreatorLabel.TextXAlignment = Enum.TextXAlignment.Left
+CreatorLabel2.Parent = MainFrame
+CreatorLabel2.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+CreatorLabel2.BackgroundTransparency = 1.000
+CreatorLabel2.BorderColor3 = Color3.fromRGB(0, 0, 0)
+CreatorLabel2.BorderSizePixel = 0
+CreatorLabel2.Position = UDim2.new(1, -105, 1, -18)
+CreatorLabel2.Size = UDim2.new(0, 100, 0, 15)
+CreatorLabel2.Font = Enum.Font.FredokaOne
+CreatorLabel2.Text = "Original By: Mental"
+CreatorLabel2.TextColor3 = Color3.fromRGB(128, 255, 128)
+CreatorLabel2.TextScaled = true
+CreatorLabel2.TextSize = 10.000
+CreatorLabel2.TextStrokeColor3 = Color3.fromRGB(64, 128, 64)
+CreatorLabel2.TextStrokeTransparency = 0.000
+CreatorLabel2.TextWrapped = true
+CreatorLabel2.TextXAlignment = Enum.TextXAlignment.Right
+ConfirmButton.Name = "ConfirmButton"
+ConfirmButton.Parent = MainFrame
+ConfirmButton.AnchorPoint = Vector2.new(0.5, 0)
+ConfirmButton.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+ConfirmButton.BackgroundTransparency = 0.5
+ConfirmButton.BorderColor3 = Color3.fromRGB(0, 0, 0)
+ConfirmButton.BorderSizePixel = 0
+ConfirmButton.Position = UDim2.new(0.5, 0, 1.05, 0)
+ConfirmButton.Size = UDim2.new(0.7, 0, 0.15, 0)
+ConfirmButton.Font = Enum.Font.FredokaOne
+ConfirmButton.Text = "Confirm"
+ConfirmButton.TextColor3 = Color3.fromRGB(64, 255, 64)
+ConfirmButton.TextScaled = true
+ConfirmButton.TextStrokeTransparency = 0.000
+ConfirmButton.TextStrokeColor3 = Color3.fromRGB(64, 128, 64)
+ConfirmButton.TextWrapped = true
+ConfirmCorner.CornerRadius = UDim.new(0.3, 0)
+ConfirmCorner.Name = "InputCorner"
+ConfirmCorner.Parent = ConfirmButton
+FrameStroke2.Name = "FrameStroke"
+FrameStroke2.Parent = ConfirmButton
+FrameStroke2.Color = Color3.fromRGB(128, 255, 128)
+FrameStroke2.Thickness = 2
+FrameStroke2.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+FrameStroke2.Transparency = 0
+InputFrame.Name = "InputFrame"
+InputFrame.Parent = MainFrame
+InputFrame.AnchorPoint = Vector2.new(0.5, 0)
+InputFrame.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+InputFrame.BackgroundTransparency = 0.200
+InputFrame.BorderColor3 = Color3.fromRGB(0, 0, 0)
+InputFrame.BorderSizePixel = 0
+InputFrame.Position = UDim2.new(0.5, 0, 0.25, 0)
+InputFrame.Size = UDim2.new(0.85, 0, 0.15, 0)
+local RampButton = Instance.new("TextButton")
+RampButton.Parent = MainFrame
+RampButton.AnchorPoint = Vector2.new(0.5, 0)
+RampButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+RampButton.BackgroundTransparency = 0.200
+RampButton.BorderColor3 = Color3.fromRGB(0, 0, 0)
+RampButton.BorderSizePixel = 0
+RampButton.Position = UDim2.new(0.275, 0, 0.65, 0)
+RampButton.Size = UDim2.new(0.4, 0, 0.225, 0)
+RampButton.Font = Enum.Font.FredokaOne
+RampButton.Text = "Toggle Ramp: OFF"
+RampButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+RampButton.TextScaled = true
+RampButton.TextSize = 14.000
+RampButton.TextStrokeColor3 = Color3.fromRGB(64, 64, 64)
+RampButton.TextStrokeTransparency = 0.000
+RampButton.TextWrapped = true
+local RampSelect = Instance.new("TextButton")
+RampSelect.Parent = MainFrame
+RampSelect.AnchorPoint = Vector2.new(0.5, 0)
+RampSelect.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+RampSelect.BackgroundTransparency = 0.200
+RampSelect.BorderColor3 = Color3.fromRGB(0, 0, 0)
+RampSelect.BorderSizePixel = 0
+RampSelect.Position = UDim2.new(0.725, 0, 0.65, 0)
+RampSelect.Size = UDim2.new(0.4, 0, 0.225, 0)
+RampSelect.Font = Enum.Font.FredokaOne
+RampSelect.Text = "Select Block Edge: OFF"
+RampSelect.TextColor3 = Color3.fromRGB(255, 255, 255)
+RampSelect.TextScaled = true
+RampSelect.TextSize = 14.000
+RampSelect.TextStrokeColor3 = Color3.fromRGB(64, 64, 64)
+RampSelect.TextStrokeTransparency = 0.000
+RampSelect.TextWrapped = true
+local dots = {}
+local ramptoggle = false
+local rampselect = false
+RampButton.MouseButton1Click:Connect(function()
+	ramptoggle = not ramptoggle
+	if ramptoggle then
+		RampButton.Text = "Toggle Ramp: ON"
+		for i,v in pairs(dots) do
+			i.Transparency = 0.2
+		end
+	else
+		RampButton.Text = "Toggle Ramp: OFF"
+		if not rampselect then
+			for i,v in pairs(dots) do
+				i.Transparency = 1
+			end
+		end
+	end
+end)
+RampSelect.MouseButton1Click:Connect(function()
+	rampselect = not rampselect
+	if rampselect then
+		RampSelect.Text = "Select Block Edge: ON"
+		for i,v in pairs(dots) do
+			i.Transparency = 0.2
+		end
+	else
+		RampSelect.Text = "Select Block Edge: OFF"
+		if not ramptoggle then
+			for i,v in pairs(dots) do
+				i.Transparency = 1
+			end
+		end
+	end
+end)
+local typenum = 0
+local types = {
+	{name="Rotate",displayformat="Rounding to the nearest %s degree%s",theme={0,1,0}},
+	{name="Linear Velocity",displayformat="Conveyor Speed: %s Stud%s per Second",theme={0,0,1}},
+	{name="Rotational Velocity (NON-FUNCTIONAL)",displayformat="Rotate Speed: %s Degree%s per Second",theme={1,0,0}},
+}
+local function updateInputDisplay()
+	local num
+	if rotooltype.name == "Rotate" then num = roundNumber
+	elseif rotooltype.name == "Linear Velocity" then num = lspeedNumber
+	elseif rotooltype.name == "Rotational Velocity (NON-FUNCTIONAL)" then num = rspeedNumber end
+	local s = ""
+	if math.abs(num) ~= 1 then s = "s" end
+	InputLabel.Text = string.format(rotooltype.displayformat,num,s)
+end
+local convbeams = {}
+TitleButton.MouseButton1Click:Connect(function()
+	if not cmdldata.ClickedRotoolSwitch then
+		cmdldata.ClickedRotoolSwitch = true
+		arrow.Visible = false
+		savecmdldata()
+	end
+	typenum = typenum + 1
+	rotooltype = types[typenum%#types+1]
+	TitleButton.Text = rotooltype.name
+	local convtheme = Color3.fromRGB((rotooltype.theme[1]==0 and 128) or 255,(rotooltype.theme[2]==0 and 128) or 255,(rotooltype.theme[3]==0 and 128) or 255)
+	FrameStroke.Color = convtheme
+	FrameStroke2.Color = convtheme
+	TitleButton.TextColor3 = convtheme
+	TitleButton.TextStrokeColor3 = Color3.fromRGB((rotooltype.theme[1]==0 and 64) or 128,(rotooltype.theme[2]==0 and 64) or 128,(rotooltype.theme[3]==0 and 64) or 128)
+	CreatorLabel.TextColor3 = convtheme
+	CreatorLabel2.TextColor3 = convtheme
+	updateInputDisplay()
+	if rotooltype.name == "Linear Velocity" then
+		for i,v in pairs(convbeams) do
+			if v then
+				v.TextureSpeed = lspeedNumber / v.TextureLength
+				v.Enabled = true
+			else
+				table.remove(convbeams,i)
+			end
+		end
+	else
+		for i,v in pairs(convbeams) do
+			if v then
+				v.Enabled = false
+			else
+				table.remove(convbeams,i)
+			end
+		end
+	end
+end)
+local function lvToOrientation(v)
+	return CFrame.Angles(
+		math.rad(v.X * v.Z),
+		math.rad(v.X * v.Y),
+		math.rad(v.Y * v.Z + 90)
+	)
+end
+TextBox.FocusLost:Connect(function(enterPressed)
+	local roundText = TextBox.Text
+	local rn = tonumber(roundText)
+	if rn then
+		if rotooltype.name == "Rotate" then roundNumber = rn
+		elseif rotooltype.name == "Linear Velocity" then
+			lspeedNumber = rn
+			for i,v in pairs(convbeams) do
+				if v and v.Parent then
+					v.TextureSpeed = lspeedNumber / v.TextureLength
+				else
+					table.remove(convbeams,i)
+				end
+			end
+		elseif rotooltype.name == "Rotational Velocity" then rspeedNumber = rn end
+		updateInputDisplay()
+	else
+		TextBox.Text = ""
+	end
+end)
+function round(num,by)
+	return (by == 0 and num) or (math.round(num/by) * by)
+end
+function AngleFromAxis(axis,rA)
+	rA = math.rad(round(math.deg(rA),roundNumber))
+	return axis==Enum.Axis.X and {rA,0,0}
+	or axis==Enum.Axis.Y and {0,rA,0}
+	or axis==Enum.Axis.Z and {0,0,rA}
+end
+function IsSelectable(part,hit)
+	if part and localplr.Character:FindFirstChild("HumanoidRootPart") then
+		if (hit - getplrpos()).magnitude < 30 and part:IsDescendantOf(cfolder) then return true end
+	end
+	return false
+end
+local edges = {
+	{"-X","-Y"},{"-X","Y"},{"X","-Y"},{"X","Y"},
+	{"-Z","-Y"},{"-Z","Y"},{"Z","-Y"},{"Z","Y"},
+	{"-X","-Z"},{"-X","Z"},{"X","-Z"},{"X","Z"},
+	{"X","Y","Z"},{"-X","Y","Z"},{"X","-Y","Z"},{"X","Y","-Z"},
+	{"-X","-Y","Z"},{"X","-Y","-Z"},{"-X","Y","-Z"},{"-X","-Y","-Z"}
+}
+local VectorDimensions = {
+	X = Vector3.new(1,0,0),
+	Y = Vector3.new(0,1,0),
+	Z = Vector3.new(0,0,1)
+}
+function createrotool()
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxassetid://6897623656"
+	sound.Parent = game.Workspace
+	sound:Play()
+	game.Debris:AddItem(sound, 5)
+	local connections = {}
+	currentrtool = rtool:Clone()
+	local equipped = false
+	undo_part = {}
+	undo_cframe = {}
+	selection = nil
+	lastCFrame = nil
+	local e = true
+	to_undo_part = nil
+	to_undo_cframe = nil
+	local sclone = nil
+	local sclone2 = nil
+	local dot = nil
+	local mdown
+	local b4r
+	local handle = currentrtool.Handle
+	local union = handle:FindFirstChildWhichIsA("PartOperation")
+	handle.Weld.Part0 = union
+	handle.Weld.Part1 = handle
+	local dottemplate = Instance.new("Part")
+	dottemplate.Size = Vector3.one
+	dottemplate.Shape = Enum.PartType.Ball
+	dottemplate.Transparency = 1
+	dottemplate.Material = Enum.Material.SmoothPlastic
+	dottemplate.CanCollide = false
+	dottemplate.CanQuery = false
+	dottemplate.Color = Color3.new(1,1,0)
+	if ramptoggle then dottemplate.Transparency = 0.2 end
+	local weld = Instance.new("Weld")
+	weld.Part0 = dottemplate
+	weld.Parent = dottemplate
+	local conveyorbeam = currentrtool.Beam
+	local batt0 = conveyorbeam.A0
+	local batt1 = conveyorbeam.A1
+	conveyorbeam.Enabled = rotooltype.name == "Linear Velocity"
+	table.insert(convbeams,conveyorbeam)
+	local corner = {"X","Y"}
+	table.insert(connections,currentrtool.Equipped:Connect(function()
+		union.Parent = workspace
+		equipped = true
+		Shape.Enabled = true
+	end))
+	table.insert(connections,currentrtool.Unequipped:connect(function()
+		if not equipped then return end
+		union.Parent = handle
+		selectionbox.Adornee = nil
+		rotatehandles.Adornee = nil
+		selection = nil
+		to_undo_part = nil
+		to_undo_cframe = nil
+		rotatehandles.Axes = Axes.new(Enum.Axis.X,Enum.Axis.Y,Enum.Axis.Z)
+		for i,v in pairs(undo_part) do
+			undo_part[i] = nil
+			undo_cframe[i] = nil
+		end
+		undo_part = {}
+		undo_cframe = {}
+		if sclone then
+			conveyorbeam.Parent = nil
+			sclone:Destroy()
+			sclone2:Destroy()
+		end
+		equipped = false
+		Shape.Enabled = false
+	end))
+	table.insert(connections,mouse.Button1Down:Connect(function()
+		if not equipped then return end
+		local issel = IsSelectable(mouse.Target,mouse.Hit.Position)
+		if issel and selection ~= mouse.Target then
+			selection = mouse.Target
+			if sclone then
+				conveyorbeam.Parent = nil
+				sclone:Destroy()
+				sclone2:Destroy()
+			end
+			sclone = selection:Clone()
+			sclone.Size = sclone.Size + Vector3.new(0.01,0.01,0.01)
+			sclone.Transparency = 0.5
+			sclone.Anchored = true
+			sclone.CanCollide = false
+			sclone.CanQuery = false
+			sclone2 = selection:Clone()
+			sclone2.Size = sclone.Size + Vector3.new(0.01,0.01,0.01)
+			sclone2.Transparency = 1
+			sclone2.Anchored = true
+			sclone2.CanCollide = false
+			sclone2.CanQuery = false
+			dot = dottemplate:Clone()
+			dot.Weld.Part0 = dot
+			dot.Weld.Part1 = sclone
+			local pos2 = Vector3.zero
+			for i,v in pairs(corner) do
+				local n = 1
+				if string.find(v,"-") then
+					n = -1
+					v = string.sub(v,2)
+				end
+				pos2 += VectorDimensions[v]*((selection.Size/2)[v] * n)
+			end
+			dot.Weld.C1 = CFrame.new(pos2)
+			if ramptoggle or rampselect then dot.Transparency = 0.2 else dot.Transparency = 1 end
+			dots[dot] = true
+			dot.Parent = sclone
+			conveyorbeam.Parent = sclone
+			batt0.CFrame = CFrame.new(0,sclone.Size.Y/2+0.1,sclone.Size.Z/2) * lvToOrientation(sclone.CFrame.Rotation)
+			batt1.CFrame = CFrame.new(0,sclone.Size.Y/2+0.1,-sclone.Size.Z/2) * lvToOrientation(sclone.CFrame.Rotation)
+			conveyorbeam.Width0 = sclone.Size.X
+			conveyorbeam.Width1 = sclone.Size.X
+			conveyorbeam.TextureSpeed = lspeedNumber / conveyorbeam.TextureLength
+			sclone.Parent = workspace
+			sclone2.Parent = workspace
+			table.insert(tools,{sclone,sclone2})
+			selectionbox.Adornee = sclone
+			rotatehandles.Adornee = sclone2
+		end
+		if selection and rampselect and (mouse.Target == selection) then
+			local pos = selection.CFrame:PointToObjectSpace(mouse.Hit.Position)
+			local hs = selection.Size / 2
+			local low = {999}
+			for i,v in pairs(edges) do
+				local pos2 = Vector3.zero
+				for i,v in pairs(v) do
+					local n = 1
+					if string.find(v,"-") then
+						n = -1
+						v = string.sub(v,2)
+					end
+					pos2 += VectorDimensions[v]*(hs[v] * n)
+				end
+				local mag = (pos - pos2).Magnitude
+				if mag < low[1] then low = {mag,v,pos2} end
+			end
+			corner = low[2]
+			dot.Weld.C1 = CFrame.new(low[3])
+		end
+	end))
+	table.insert(connections,mouse.Button1Up:Connect(function()
+		if not equipped then return end
+		if to_undo_part and to_undo_cframe then
+			if to_undo_part ~= selection or to_undo_cframe ~= selection.CFrame then
+				table.insert(undo_part,to_undo_part)
+				table.insert(undo_cframe,to_undo_cframe)
+			end
+		end
+		to_undo_part = nil
+		to_undo_cframe = nil
+		rotatehandles.Axes = Axes.new(Enum.Axis.X,Enum.Axis.Y,Enum.Axis.Z)
+		mdown = nil
+	end))
+	table.insert(connections,rotatehandles.MouseButton1Down:Connect(function(axis)
+		if not equipped then return end
+		if selection and sclone then
+			sclone.Transparency = 0.75
+			mdown = workspace.CurrentCamera.CameraSubject
+			local focusdiff = workspace.CurrentCamera.CFrame.Position - mdown.Parent.HumanoidRootPart.Position
+			workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
+			if mdown then
+				coroutine.wrap(function()
+					while mdown do
+						workspace.Camera.CFrame = CFrame.new(focusdiff + mdown.Parent.HumanoidRootPart.Position) * workspace.Camera.CFrame.Rotation
+						task.wait()
+					end
+				end)()
+			end
+			lastCFrame = sclone2.CFrame
+			to_undo_part = selection
+			to_undo_cframe = lastCFrame
+			rotatehandles.Axes = Axes.new(axis)
+		end
+	end))
+	table.insert(connections,rotatehandles.MouseButton1Up:Connect(function(axis)
+		if not equipped then return end
+		mdown = nil
+		if to_undo_part and to_undo_cframe then
+			if to_undo_part ~= selection or to_undo_cframe ~= selection.CFrame then
+				table.insert(undo_part,to_undo_part)
+				table.insert(undo_cframe,to_undo_cframe)
+			end
+		end
+		if sclone then
+			sclone.Transparency = 0.5
+			sclone2.CFrame = sclone.CFrame
+		end
+		to_undo_part = nil
+		to_undo_cframe = nil
+		rotatehandles.Axes = Axes.new(Enum.Axis.X,Enum.Axis.Y,Enum.Axis.Z)
+		workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+	end))
+	table.insert(connections,rotatehandles.MouseDrag:connect(function(axis, relativeAngle, deltaRadius)
+		if not equipped then return end
+		if sclone then
+			if ramptoggle then
+				local hs = selection.Size / 2
+				local pos2 = Vector3.zero
+				for i,v in pairs(corner) do
+					local n = 1
+					if string.find(v,"-") then
+						n = -1
+						v = string.sub(v,2)
+					end
+					pos2 += VectorDimensions[v]*(hs[v] * n)
+				end
+				local pivot = lastCFrame:PointToWorldSpace(pos2)
+				local rot = CFrame.Angles(unpack(AngleFromAxis(axis,relativeAngle)))
+				sclone.CFrame = CFrame.new(pivot) * rot * CFrame.new(-pivot) * lastCFrame
+				sclone2.CFrame = lastCFrame * rot
+			else
+				local rot = CFrame.Angles(unpack(AngleFromAxis(axis,relativeAngle)))
+				sclone.CFrame = lastCFrame * rot
+				sclone2.CFrame = lastCFrame * rot
+			end
+		end
+	end))
+	table.insert(connections,ConfirmButton.MouseButton1Click:Connect(function()
+		if sclone then
+			rotate(selection,sclone.CFrame,currentrtool)
+			conveyorbeam.Parent = nil
+			sclone:Destroy()
+			sclone2:Destroy()
+		end
+	end))
+	table.insert(connections,currentrtool.AncestryChanged:Connect(function()
+		if not currentrtool or not currentrtool.Parent or not currentrtool.Parent.Parent then
+			for i,v in pairs(connections) do
+				v:Disconnect()
+			end
+		end
+	end))
+	table.insert(tools,{union,currentrtool,conveyorbeam})
+	currentrtool.Parent = localplr.Backpack
+	task.wait()
+	return currentrtool
+end
+
+addcmd({
+	Name = {"rotool","rtool","rotatetool"},
+	Description = "Gives you the Rotate Tool (RANKED CANNOT ACCESS)",
+	Arguments = {},
+	LocalOnly = true,
+	Callback = function(plr,args)
+		createrotool().Parent = (plr.Character and not plr.Character:FindFirstChildWhichIsA("Tool") and plr.Character) or plr.Backpack
+	end
+})
