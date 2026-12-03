@@ -3953,10 +3953,11 @@ function GH.dropAll()
 end
 
 function GH.dropPickup(char)
+    if not autoGrabDropped then return end
     local deadline = os.clock() + 3
     repeat
         local hum = char:FindFirstChildWhichIsA("Humanoid")
-        if hum and hum.Health > 0 then
+        if hum and hum.Health > 0 and autoGrabDropped then
             for _, obj in ipairs(workspace:GetChildren()) do
                 if obj:IsA("Tool") and obj:HasTag(GH.drop.tag) and obj:FindFirstChild("Handle") then
                     hum:EquipTool(obj)
@@ -3972,7 +3973,7 @@ function GH.dropPickup(char)
             if not remaining then break end
         end
         task.wait(0.1)
-    until os.clock() > deadline or not GH.drop.on
+    until os.clock() > deadline or not GH.drop.on or not autoGrabDropped
 end
 
 function GH.dropSetup(char)
@@ -4372,18 +4373,36 @@ print("chat renderer reached")
 -- ============================================================
 -- Character loop
 -- ============================================================
+local autoGrabNotified = setmetatable({}, { __mode = "k" })
+local function autoGrabTry(obj)
+    if not (obj.Parent == workspace and obj:IsA("Tool") and obj:FindFirstChild("Handle")) then return false end
+    local hum = humanoidRef
+    if not (hum and hum.Parent and autoGrabDropped and hum.Health > 0) then return false end
+    hum:EquipTool(obj)
+    if not autoGrabNotified[obj] then
+        autoGrabNotified[obj] = true
+        WindUI:Notify({ Title = "Auto Grab", Content = "Picked up: " .. obj.Name, Duration = 2 })
+    end
+    return true
+end
+
+GH.conns.autoGrabInstant = workspace.ChildAdded:Connect(function(obj)
+    if not autoGrabDropped or not obj:IsA("Tool") then return end
+    task.spawn(function()
+        local deadline = os.clock() + 1
+        repeat
+            if autoGrabTry(obj) then return end
+            task.wait()
+        until os.clock() > deadline or obj.Parent ~= workspace or not GH.alive
+    end)
+end)
+
 task.spawn(function()
     while GH.alive do
         task.wait(0.2)
-        local hum = humanoidRef
-        if hum and hum.Parent then
-            if autoGrabDropped and hum.Health > 0 then
-                for _, obj in pairs(workspace:GetChildren()) do
-                    if obj:IsA("Tool") and obj:FindFirstChild("Handle") then
-                        hum:EquipTool(obj)
-                        WindUI:Notify({ Title = "Auto Grab", Content = "Picked up: " .. obj.Name, Duration = 2 })
-                    end
-                end
+        if autoGrabDropped then
+            for _, obj in pairs(workspace:GetChildren()) do
+                autoGrabTry(obj)
             end
         end
     end
