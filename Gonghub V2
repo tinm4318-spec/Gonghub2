@@ -1178,7 +1178,7 @@ function GH.makeUI(Library)
         local hub = {}        local hub = {}
         function hub:Tag(c)
             if c and c.Title and win and win.SetFooter then
-                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. "  " .. c.Title) or c.Title
+                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. " " .. c.Title) or c.Title
                 pcall(function() win:SetFooter(text) end)
             end
         end
@@ -2495,7 +2495,7 @@ do
     titleBar.Size = UDim2.new(1, 0, 0, 32)
     titleBar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
     titleBar.BorderSizePixel = 0
-    titleBar.Text = "   Rotation Tool"
+    titleBar.Text = " Rotation Tool"
     titleBar.TextXAlignment = Enum.TextXAlignment.Left
     titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
     titleBar.Font = Enum.Font.GothamBold
@@ -2966,4 +2966,1784 @@ stashTab:Button({
         if bucket then bucket.Parent = localPlayer.Backpack end
         task.wait(0.5)
         local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
-        if spawn and char:FindFirstChild("HumanoidRootPa
+        if spawn and char:FindFirstChild("HumanoidRootPart") then
+            char.HumanoidRootPart.CFrame = spawn.CFrame + Vector3.new(0, 5, 0)
+        else
+            char.HumanoidRootPart.CFrame = CFrame.new(0, 5, 0)
+        end
+    end,
+})
+
+stashTab:Section({ Title = "Quick Actions" })
+stashTab:Button({
+    Title = "Equip & Clone",
+    Callback = function()
+        if not localPlayer.Character then return end
+        startArkenForce()
+        task.wait(0.3)
+        say(";clone me")
+        task.wait(0.5)
+        stopArkenForce()
+    end,
+})
+stashTab:Button({
+    Title = "Teleport to Spawn",
+    Callback = function()
+        local char = localPlayer.Character
+        if char and char:FindFirstChild("HumanoidRootPart") then
+            GH.tp.allow(2)
+            local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
+            if spawn then
+                char.HumanoidRootPart.CFrame = spawn.CFrame + Vector3.new(0, 5, 0)
+            else
+                char.HumanoidRootPart.CFrame = CFrame.new(0, 5, 0)
+            end
+        end
+    end,
+})
+stashTab:Button({
+    Title = "Create Platform",
+    Callback = function()
+        local char = localPlayer.Character
+        if not char or not char:FindFirstChild("HumanoidRootPart") then
+            WindUI:Notify({ Title = "Stash", Content = "No character.", Duration = 2 })
+            return
+        end
+        local pos = char.HumanoidRootPart.Position
+        buildStash(pos)
+        GH.tp.allow(2)
+        char.HumanoidRootPart.CFrame = CFrame.new(pos + Vector3.new(0, 6, 0))
+        WindUI:Notify({ Title = "Stash", Content = "Platform created.", Duration = 2 })
+    end,
+})
+stashTab:Section({ Title = "Cleanup" })
+stashTab:Button({
+    Title = "Destroy Platform",
+    Callback = function()
+        clearStash()
+        WindUI:Notify({ Title = "Stash", Content = "Platform destroyed.", Duration = 2 })
+    end,
+})
+
+print("stash reached")
+
+-- ============================================================
+-- Auras
+-- ============================================================
+hub:Tab({ Title = "────>GRIEF<────", Icon = "", Locked = true, Border = false })
+local auraTab = hub:Tab({ Title = "Auras", Icon = "lucide:zap" })
+
+auraTab:Section({ Title = "Auras" })
+auraTab:Toggle({ Title = "Build Aura",   Callback = function(v) buildAura = v end })
+auraTab:Toggle({ Title = "Sign Aura",    Callback = function(v) signAura = v end })
+auraTab:Toggle({ Title = "Delete Aura",  Callback = function(v) deleteAura = v end })
+auraTab:Toggle({ Title = "Rainbow Aura", Callback = function(v) rainbowAura = v end })
+auraTab:Toggle({ Title = "Kill Aura",    Callback = function(v) killAura = v end })
+
+auraTab:Section({ Title = "Configuration" })
+auraTab:Slider({
+    Title = "Rainbow Speed",
+    Step = 0.001,
+    Value = { Min = 0.001, Max = 0.05, Default = 0.005 },
+    Callback = function(v) hueSpeed = v end,
+})
+auraTab:Slider({
+    Title = "Delete Range",
+    Value = { Min = 5, Max = 500, Default = 20 },
+    Callback = function(v) deleteRange2 = v end,
+})
+auraTab:Slider({
+    Title = "Paint Range",
+    Value = { Min = 5, Max = 500, Default = 20 },
+    Callback = function(v) paintRange = v end,
+})
+
+print("auras reached")
+
+-- ============================================================
+-- Anti-Maptide + Anti-NaN 
+-- ============================================================
+local maptideConn = nil
+local maptideLoop = nil
+
+local function isNaN(n)
+    return n ~= n
+end
+
+local function isSafe(cf)
+    local p = cf.Position
+    return not (
+        isNaN(p.X) or isNaN(p.Y) or isNaN(p.Z)
+        or math.abs(p.X) == math.huge
+        or math.abs(p.Y) == math.huge
+        or math.abs(p.Z) == math.huge
+        or math.abs(p.Y) > 500000
+    )
+end
+
+local function isVoided()
+    local spawn = workspace:FindFirstChild("Spawn")
+    if not spawn then return false end
+    local acm = spawn.AssemblyCenterOfMass
+    return acm.X == 0 and acm.Y == -1000000 and acm.Z == 0
+end
+
+local function onMaptideCharacter(character)
+    if not antiMaptide then return end
+    GH.tp.allow(2)
+
+    local hrp = character:WaitForChild("HumanoidRootPart", 10)
+    if not hrp then return end
+
+    if isVoided() then
+        hrp.Anchored = true
+        task.wait(0.1)
+        hrp.CFrame = CFrame.new(0, 3, 0)
+        hrp.Anchored = false
+        return
+    end
+
+    hrp.Anchored = true
+    task.wait(0.05)
+
+    if not isSafe(hrp.CFrame) then
+        local recovered = false
+        for _, plr in ipairs(players:GetPlayers()) do
+            if plr ~= localPlayer and plr.Character
+                and plr.Character:FindFirstChild("HumanoidRootPart") then
+                local otherHRP = plr.Character.HumanoidRootPart
+                if isSafe(otherHRP.CFrame) then
+                    hrp.CFrame = otherHRP.CFrame + Vector3.new(0, 5, 0)
+                    recovered = true
+                    break
+                end
+            end
+        end
+        if not recovered then
+            hrp.CFrame = CFrame.new(0, 50, 0)
+        end
+    end
+
+    hrp.Anchored = false
+end
+
+local function enableAntiMaptide()
+    antiMaptide = true
+    if maptideConn then maptideConn:Disconnect() end
+    maptideConn = localPlayer.CharacterAdded:Connect(onMaptideCharacter)
+
+    if localPlayer.Character then
+        onMaptideCharacter(localPlayer.Character)
+    end
+
+    if maptideLoop then maptideLoop:Disconnect() end
+    maptideLoop = runService.Heartbeat:Connect(function()
+        if not antiMaptide then return end
+        local char = localPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if hrp and not isSafe(hrp.CFrame) then
+            GH.tp.allow(1)
+            hrp.CFrame = CFrame.new(0, 50, 0)
+        end
+    end)
+end
+
+local function disableAntiMaptide()
+    antiMaptide = false
+    if maptideConn then
+        maptideConn:Disconnect()
+        maptideConn = nil
+    end
+    if maptideLoop then
+        maptideLoop:Disconnect()
+        maptideLoop = nil
+    end
+end
+
+print("anti-maptide reached")
+
+-- ============================================================
+-- Anti-Glow
+-- ============================================================
+local antiGlowConnections = {}
+
+local function enableAntiGlow()
+    antiGlow = true
+    for _, conn in pairs(antiGlowConnections) do
+        if conn then conn:Disconnect() end
+    end
+    antiGlowConnections = {}
+
+    table.insert(antiGlowConnections, runService.RenderStepped:Connect(function()
+        if not antiGlow then return end
+        local character = localPlayer.Character
+        if not character then return end
+        for _, part in pairs(character:GetDescendants()) do
+            if part:IsA("BasePart") then
+                if part.Material == Enum.Material.Neon then
+                    part.Material = Enum.Material.Plastic
+                end
+                if part.Color == Color3.fromRGB(255, 255, 255) then
+                    part.Color = Color3.fromRGB(192, 192, 192)
+                end
+            end
+        end
+    end))
+end
+
+local function disableAntiGlow()
+    antiGlow = false
+    for _, conn in pairs(antiGlowConnections) do
+        if conn then conn:Disconnect() end
+    end
+    antiGlowConnections = {}
+end
+
+print("anti-glow reached")
+
+-- ============================================================
+-- GodMode
+-- ============================================================
+local godConnections = {}
+
+local function enableGodMode()
+    godMode = true
+    for _, c in pairs(godConnections) do
+        if c then c:Disconnect() end
+    end
+    godConnections = {}
+
+    local char = localPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    hum.MaxHealth = math.huge
+    hum.Health = math.huge
+
+    table.insert(godConnections, runService.RenderStepped:Connect(function()
+        if shared.GongHub_GodPaused then return end
+        if hum and hum.Parent then
+            hum.MaxHealth = math.huge
+            hum.Health = math.huge
+        end
+    end))
+
+    table.insert(godConnections, hum:GetPropertyChangedSignal("Health"):Connect(function()
+        if hum and hum.Parent and hum.Health < math.huge then
+            hum.MaxHealth = math.huge
+            hum.Health = math.huge
+        end
+    end))
+
+    table.insert(godConnections, hum.Died:Connect(function()
+        task.wait()
+        if hum and hum.Parent then hum.Health = math.huge end
+    end))
+end
+
+local function disableGodMode()
+    godMode = false
+    for _, c in pairs(godConnections) do
+        if c then c:Disconnect() end
+    end
+    godConnections = {}
+
+    task.wait()
+    local char = localPlayer.Character
+    if char then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum.MaxHealth = 100
+            task.wait()
+            hum.Health = 100
+        end
+    end
+end
+
+GH.conns.godChar = localPlayer.CharacterAdded:Connect(function()
+    if godMode then
+        task.wait(0.3)
+        enableGodMode()
+    end
+end)
+
+local function forceReset()
+    shared.GongHub_GodPaused = true
+    killSelf()
+    task.wait(0.6)
+    shared.GongHub_GodPaused = false
+end
+
+print("godmode reached")
+
+-- ============================================================
+-- Antis tab
+-- ============================================================
+local antis = hub:Tab({ Title = "Antis", Icon = "lucide:shield-x" })
+
+-- ============================================================
+-- Antis UI
+-- ============================================================
+antis:Section({ Title = "Vampire" })
+antis:Toggle({
+    Title = "Anti-Vamp",
+    Callback = function(v)
+        antiVamp = v
+        if v then restoreCamera() end
+    end,
+})
+antis:Button({ Title = "Restore Camera / Inventory", Callback = restoreCamera })
+
+antis:Section({ Title = "Visuals" })
+antis:Toggle({
+    Title = "Anti-Fog",
+    Callback = function(v)
+        antiFog = v
+        if not v and atmo then atmo.Density = savedAtmoDensity end
+    end,
+})
+antis:Toggle({ Title = "Anti-Colorless", Callback = function(v) antiColorless = v end })
+antis:Toggle({ Title = "Anti-Blind",     Callback = function(v) antiBlind = v end })
+antis:Toggle({ Title = "Anti-Myopic",    Callback = function(v) antiMyopic = v end })
+antis:Toggle({
+    Title = "Anti-Glow",
+    Callback = function(v)
+        if v then enableAntiGlow() else disableAntiGlow() end
+    end,
+})
+
+print("antis visuals reached")
+
+antis:Section({ Title = "Player" })
+antis:Toggle({
+    Title = "GodMode",
+    Callback = function(v)
+        if v then enableGodMode() else disableGodMode() end
+    end,
+})
+antis:Toggle({ Title = "Anti-Morph",  Callback = function(v) antiMorph = v end })
+antis:Toggle({ Title = "Anti-Glitch", Callback = function(v) antiGlitch = v end })
+
+local antiFlingConnection = nil
+
+antis:Toggle({
+    Title = "Anti-Fling",
+    Callback = function(v)
+        if v then
+            -- Set all current players to no collide
+            for _, player in pairs(players:GetPlayers()) do
+                if player ~= localPlayer and player.Character then
+                    for _, part in pairs(player.Character:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            part.CanCollide = false
+                        end
+                    end
+                end
+            end
+
+            -- Use Stepped instead of Heartbeat
+            if antiFlingConnection then
+                antiFlingConnection:Disconnect()
+            end
+
+            antiFlingConnection = runService.Stepped:Connect(function()
+                for _, player in pairs(players:GetPlayers()) do
+                    if player ~= localPlayer and player.Character then
+                        for _, part in pairs(player.Character:GetDescendants()) do
+                            if part:IsA("BasePart") then
+                                part.CanCollide = false
+                            end
+                        end
+                    end
+                end
+            end)
+        else
+            if antiFlingConnection then
+                antiFlingConnection:Disconnect()
+                antiFlingConnection = nil
+            end
+
+            -- Re-enable collision for all players
+            for _, player in pairs(players:GetPlayers()) do
+                if player ~= localPlayer and player.Character then
+                    for _, part in pairs(player.Character:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            part.CanCollide = true
+                        end
+                    end
+                end
+            end
+        end
+    end
+})
+
+
+antis:Toggle({
+    Title = "Anti-Void",
+    Callback = function(v)
+        if v then GH.voidEnable() else GH.voidDisable() end
+    end,
+})
+
+antis:Toggle({
+    Title = "Anti-AFK",
+    Callback = function(v)
+        if v then
+            GH.afkEnable()
+            WindUI:Notify({ Title = "Anti-AFK", Content = "Active.", Duration = 2 })
+        else
+            GH.afkDisable()
+            WindUI:Notify({ Title = "Anti-AFK", Content = "Off.", Duration = 2 })
+        end
+    end,
+})
+antis:Toggle({
+    Title = "Anti-Teleport",
+    Callback = function(v)
+        if v then GH.tpEnable() else GH.tpDisable() end
+    end,
+})
+antis:Toggle({
+    Title = "Anti-Jail",
+    Callback = function(v)
+        antiJail = v
+        if v and localPlayer.Character then
+            unclip(localPlayer.Character:FindFirstChild("Jail"))
+        end
+    end,
+})
+antis:Toggle({ Title = "Anti-Freeze", Callback = function(v) antiFreeze = v end })
+antis:Toggle({
+    Title = "Anti-Maptide",
+    Callback = function(v)
+        if v then enableAntiMaptide() else disableAntiMaptide() end
+    end,
+})
+
+GH.spray = { name = nil, on = false, gen = 0, conn = nil, keptMap = {}, radiusKept = nil, map = {}, dropdown = nil, radius = 100, mode = "Normal", target = "Spray", ALL = "\0ALL" }
+
+function GH.sprayLabels()
+    local names = { "All Players" }
+    GH.spray.map = { ["All Players"] = GH.spray.ALL }
+    local seen = {}
+    for _, p in ipairs(players:GetPlayers()) do
+        local label = p.DisplayName .. " (@" .. p.Name .. ")"
+        if p == localPlayer then label = "[YOU] " .. p.DisplayName end
+        table.insert(names, label)
+        GH.spray.map[label] = p.Name
+        seen[p.Name] = true
+    end
+    local bricks = workspace:FindFirstChild("Bricks")
+    if bricks then
+        for _, folder in ipairs(bricks:GetChildren()) do
+            if folder.Name ~= "" and not seen[folder.Name] then
+                local label = folder.Name .. " (left)"
+                table.insert(names, label)
+                GH.spray.map[label] = folder.Name
+                seen[folder.Name] = true
+            end
+        end
+    end
+    return names
+end
+
+function GH.sprayOrigin()
+    local char = localPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    return hrp and hrp.Position
+end
+
+function GH.sprayNear(d, origin)
+    local part = d:IsA("BasePart") and d or d:FindFirstAncestorWhichIsA("BasePart")
+    if not part then return true end
+    return (part.Position - origin).Magnitude <= GH.spray.radius
+end
+
+function GH.sprayNearParts(folder, origin)
+    local ok, parts = pcall(function()
+        local params = OverlapParams.new()
+        params.FilterType = Enum.RaycastFilterType.Include
+        params.FilterDescendantsInstances = { folder }
+        return workspace:GetPartBoundsInRadius(origin, GH.spray.radius, params)
+    end)
+    if ok and type(parts) == "table" then return parts end
+    return nil
+end
+
+function GH.sprayUnit(d)
+    if GH.spray.target == "Brick" then
+        return d.Parent or d
+    end
+    return d
+end
+
+function GH.spraySweep(gen)
+    local s = GH.spray
+    local bricks = workspace:FindFirstChild("Bricks")
+    if not bricks then return 0 end
+    local isAll = s.name == s.ALL
+    local removed = 0
+
+    if s.mode == "Radius" then
+        local origin = GH.sprayOrigin()
+        if not origin then return 0 end
+        local folder = isAll and bricks or bricks:FindFirstChild(s.name)
+        if not folder then return 0 end
+
+        local sprays = {}
+        local parts = GH.sprayNearParts(folder, origin)
+        if parts then
+            for _, part in ipairs(parts) do
+                if part.Name == "Spray" then
+                    table.insert(sprays, part)
+                else
+                    for _, c in ipairs(part:GetChildren()) do
+                        if c.Name == "Spray" then table.insert(sprays, c) end
+                    end
+                end
+            end
+        else
+            for _, d in ipairs(folder:GetDescendants()) do
+                if d.Name == "Spray" and GH.sprayNear(d, origin) then table.insert(sprays, d) end
+            end
+        end
+
+        if s.radiusKept and not s.radiusKept.Parent then s.radiusKept = nil end
+        local keep = s.radiusKept
+        if keep then
+            local stillIn = false
+            for _, d in ipairs(sprays) do
+                if GH.sprayUnit(d) == keep then stillIn = true break end
+            end
+            if not stillIn then keep = nil end
+        end
+        for _, d in ipairs(sprays) do
+            local unit = GH.sprayUnit(d)
+            if not keep then
+                keep = unit
+            elseif unit ~= keep then
+                pcall(function() unit:Destroy() end)
+                removed = removed + 1
+            end
+        end
+        s.radiusKept = keep
+        return removed
+    end
+
+    local function sweepFolder(folder, key)
+        if s.keptMap[key] and not s.keptMap[key].Parent then s.keptMap[key] = nil end
+        local seen = 0
+        for _, d in ipairs(folder:GetDescendants()) do
+            if d.Name == "Spray" then
+                local unit = GH.sprayUnit(d)
+                if not s.keptMap[key] then
+                    s.keptMap[key] = unit
+                elseif unit ~= s.keptMap[key] then
+                    pcall(function() unit:Destroy() end)
+                    removed = removed + 1
+                end
+            end
+            seen = seen + 1
+            if seen % 3000 == 0 then
+                task.wait()
+                if gen and s.gen ~= gen then return true end
+            end
+        end
+        return false
+    end
+
+    if isAll then
+        for _, folder in ipairs(bricks:GetChildren()) do
+            if sweepFolder(folder, folder) then break end
+        end
+    else
+        local folder = bricks:FindFirstChild(s.name)
+        if folder then sweepFolder(folder, s.name) end
+    end
+    return removed
+end
+
+function GH.sprayStop()
+    local s = GH.spray
+    s.gen = s.gen + 1
+    if s.conn then
+        s.conn:Disconnect()
+        s.conn = nil
+    end
+end
+
+function GH.sprayStart()
+    local s = GH.spray
+    GH.sprayStop()
+    if not s.on or not s.name then return end
+    local bricks = workspace:FindFirstChild("Bricks")
+    if not bricks then
+        WindUI:Notify({ Title = "Anti Spray Lag", Content = "Bricks folder not found.", Duration = 3 })
+        return
+    end
+    s.keptMap = {}
+    s.radiusKept = nil
+    local gen = s.gen
+    local isAll = s.name == s.ALL
+    s.conn = bricks.DescendantAdded:Connect(function(d)
+        if d.Name ~= "Spray" then return end
+        local top = d
+        while top.Parent and top.Parent ~= bricks do top = top.Parent end
+        if top.Parent ~= bricks then return end
+        if not isAll and top.Name ~= s.name then return end
+        local unit = GH.sprayUnit(d)
+        if s.mode == "Radius" then
+            local origin = GH.sprayOrigin()
+            if not origin or not GH.sprayNear(d, origin) then return end
+            if not s.radiusKept or not s.radiusKept.Parent then
+                s.radiusKept = unit
+            elseif unit ~= s.radiusKept then
+                task.defer(function() pcall(function() unit:Destroy() end) end)
+            end
+        else
+            local key = isAll and top or s.name
+            if not s.keptMap[key] or not s.keptMap[key].Parent then
+                s.keptMap[key] = unit
+            else
+                task.defer(function() pcall(function() unit:Destroy() end) end)
+            end
+        end
+    end)
+    task.spawn(function()
+        GH.spraySweep(gen)
+        while s.gen == gen and GH.alive do
+            task.wait(1)
+            if s.gen ~= gen then break end
+            if s.mode == "Radius" then
+                GH.spraySweep(gen)
+            end
+        end
+    end)
+end
+
+antis:Section({ Title = "Spray Lag" })
+GH.spray.allLabels = GH.sprayLabels()
+
+function GH.sprayFilter(query)
+    local list = GH.spray.allLabels or {}
+    query = tostring(query or ""):lower()
+    if query == "" then return list end
+    local out = {}
+    for _, label in ipairs(list) do
+        if label:lower():find(query, 1, true) then table.insert(out, label) end
+    end
+    return out
+end
+
+GH.spray.dropdown = antis:Dropdown({
+    Title = "Spray Target",
+    Values = GH.spray.allLabels,
+    Callback = function(v)
+        local label = typeof(v) == "table" and v[1] or v
+        GH.spray.name = GH.spray.map[label]
+        GH.sprayStart()
+    end,
+})
+antis:Input({
+    Title = "Search Player",
+    Default = "",
+    Placeholder = "Type a name...",
+    Callback = function(v)
+        pcall(function() GH.spray.dropdown:Refresh(GH.sprayFilter(v)) end)
+    end,
+})
+antis:Button({
+    Title = "Refresh Spray Player List",
+    Callback = function()
+        GH.spray.allLabels = GH.sprayLabels()
+        local ok = pcall(function() GH.spray.dropdown:Refresh(GH.spray.allLabels) end)
+        WindUI:Notify({
+            Title = "Anti Spray Lag",
+            Content = ok and "Player list refreshed." or "Refresh failed.",
+            Duration = 2,
+        })
+    end,
+})
+antis:Dropdown({
+    Title = "Spray Mode",
+    Desc = "Normal: keep 1 per target, delete the rest. Radius: keep 1 within your radius, delete the rest.",
+    Values = { "Normal", "Radius" },
+    Value = "Normal",
+    Callback = function(v)
+        GH.spray.mode = typeof(v) == "table" and v[1] or v
+        GH.sprayStart()
+    end,
+})
+antis:Dropdown({
+    Title = "Delete Target",
+    Desc = "Spray: removes only the spray texture. Brick: removes the whole block the spray is on.",
+    Values = { "Spray", "Brick" },
+    Value = "Spray",
+    Callback = function(v)
+        GH.spray.target = typeof(v) == "table" and v[1] or v
+        GH.sprayStart()
+    end,
+})
+antis:Slider({
+    Title = "Spray Radius",
+    Value = { Min = 10, Max = 500, Default = 100 },
+    Callback = function(v) GH.spray.radius = v end,
+})
+antis:Toggle({
+    Title = "Anti Spray Lag",
+    Callback = function(v)
+        GH.spray.on = v
+        if v and not GH.spray.name and not GH.restoring then
+            WindUI:Notify({ Title = "Anti Spray Lag", Content = "Select a player first.", Duration = 3 })
+        end
+        GH.sprayStart()
+    end,
+})
+
+GH.chat = { text = "", input = nil, busy = false, prefix = "🖕 ", limit = 190 }
+
+function GH.chatFormat(text)
+    local c = GH.chat
+    local out = {}
+    local cur = ""
+    local function ulen(s) return utf8.len(s) or #s end
+    local function push(s)
+        if cur == "" then
+            cur = s
+        elseif ulen(cur .. " " .. s) <= c.limit then
+            cur = cur .. " " .. s
+        else
+            table.insert(out, cur)
+            cur = s
+        end
+    end
+    local function add(s)
+        s = c.prefix .. s
+        while ulen(s) > c.limit do
+            local cut = utf8.len(s) and utf8.offset(s, c.limit + 1) or (c.limit + 1)
+            push(s:sub(1, cut - 1))
+            s = s:sub(cut)
+        end
+        if s ~= "" then push(s) end
+    end
+    local found = false
+    for sentence in tostring(text):gmatch("[^%.!%?\n]+[%.!%?]*") do
+        local s = sentence:match("^%s*(.-)%s*$")
+        if s ~= "" then
+            found = true
+            add(s)
+        end
+    end
+    if not found then
+        local s = tostring(text):match("^%s*(.-)%s*$")
+        if s ~= "" then add(s) end
+    end
+    if cur ~= "" then table.insert(out, cur) end
+    return out
+end
+
+function GH.chatSend()
+    local c = GH.chat
+    if c.busy then return end
+    local list = GH.chatFormat(c.text)
+    if #list == 0 then
+        WindUI:Notify({ Title = "Chat", Content = "Type a message first.", Duration = 2 })
+        return
+    end
+    c.busy = true
+    c.text = ""
+    pcall(function() c.input:Set("") end)
+    task.spawn(function()
+        for i, msg in ipairs(list) do
+            if not GH.alive then break end
+            say(msg)
+            if i < #list then task.wait(1.2) end
+        end
+        c.busy = false
+    end)
+end
+
+antis:Section({ Title = "Chat" })
+GH.chat.input = antis:Input({
+    Title = "Anti-Dumb / Anti-Mute Chat",
+    Default = "",
+    Callback = function(v) GH.chat.text = v end,
+})
+antis:Button({
+    Title = "Send Chat",
+    Callback = function() GH.chatSend() end,
+})
+
+GH.conns.antiChar = localPlayer.CharacterAdded:Connect(function(char)
+    task.wait(0.2)
+    if antiVamp then task.wait(0.3) restoreCamera() end
+    GH.conns.antiChild = char.ChildAdded:Connect(function(child)
+        if child.Name == "Hielo" and antiFreeze then
+            task.wait(0.1)
+            killSelf()
+        elseif child.Name == "Jail" and antiJail then
+            task.wait(0.1)
+            unclip(child)
+        end
+    end)
+end)
+
+print("antis reached")
+
+-- ============================================================
+-- Target
+-- ============================================================
+hub:Tab({ Title = "───>PLAYER<───", Icon = "", Locked = true, Border = false })
+do
+local targetTab = hub:Tab({ Title = "Target", Icon = "target", locked = false })
+local selectedPlayer = nil
+local playerMap = {}
+
+local function buildPlayerList()
+    local names = {}
+    playerMap = {}
+    for _, p in ipairs(players:GetPlayers()) do
+        local label = p.DisplayName .. " (@" .. p.Name .. ")"
+        if p == localPlayer then label = "[YOU] " .. p.DisplayName end
+        table.insert(names, label)
+        playerMap[label] = p
+    end
+    return names
+end
+
+local targetDropdown
+
+local function refreshTargetList()
+    local names = buildPlayerList()
+    if targetDropdown and targetDropdown.Refresh then
+        targetDropdown:Refresh(names)
+        return true
+    end
+    return false
+end
+
+targetDropdown = targetTab:Dropdown({
+    Title = "Select Player",
+    Values = buildPlayerList(),
+    Callback = function(v) selectedPlayer = playerMap[v] end,
+})
+
+targetTab:Button({
+    Title = "Refresh Player List",
+    Callback = function()
+        local ok, done = pcall(refreshTargetList)
+        WindUI:Notify({
+            Title = "Target",
+            Content = (ok and done) and "Player list refreshed." or "Refresh failed.",
+            Duration = 2,
+        })
+    end,
+})
+
+targetTab:Section({ Title = "Offensive" })
+targetTab:Button({
+    Title = "Abuse Target",
+    Callback = function()
+        if not selectedPlayer then
+            WindUI:Notify({ Title = "Error", Content = "Select a target.", Duration = 2 })
+            return
+        end
+        for _, cmd in ipairs({
+            ";mute "    .. selectedPlayer.DisplayName,
+            ";clearinv " .. selectedPlayer.DisplayName,
+            ";glitch "  .. selectedPlayer.DisplayName,
+            ";blind "   .. selectedPlayer.DisplayName,
+            ";myopic "  .. selectedPlayer.DisplayName,
+            ";freeze "  .. selectedPlayer.DisplayName,
+        }) do
+            say(cmd)
+            task.wait(0.3)
+        end
+    end,
+})
+targetTab:Button({
+    Title = "Delcubes Target",
+    Callback = function()
+        if not selectedPlayer then return end
+        local deleteRemote = toolEventAny("Delete")
+        if not deleteRemote then return end
+        local hrp = localPlayer.Character
+            and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        local delay = userInputService.TouchEnabled and 0.05 or 0.02
+        for _, obj in ipairs(workspace:GetChildren()) do
+            if obj.Name == "Brick" and obj:IsA("BasePart") then
+                local ownerVal = obj:FindFirstChild("Owner")
+                local owned = false
+                if ownerVal then
+                    if ownerVal:IsA("ObjectValue")
+                        and ownerVal.Value == selectedPlayer then
+                        owned = true
+                    elseif tostring(ownerVal.Value) == selectedPlayer.Name
+                        or tostring(ownerVal) == selectedPlayer.Name then
+                        owned = true
+                    end
+                elseif obj:GetAttribute("Owner") == selectedPlayer.Name then
+                    owned = true
+                end
+                if owned then
+                    deleteRemote:FireServer(obj, hrp.Position)
+                    task.wait(delay)
+                end
+            end
+        end
+    end,
+})
+
+targetTab:Section({ Title = "Movement" })
+targetTab:Button({
+    Title = "TP to Player",
+    Callback = function()
+        if selectedPlayer and selectedPlayer.Character
+            and selectedPlayer.Character:FindFirstChild("HumanoidRootPart")
+            and localPlayer.Character then
+            GH.tp.allow(2)
+            localPlayer.Character.HumanoidRootPart.CFrame =
+                selectedPlayer.Character.HumanoidRootPart.CFrame * CFrame.new(0, 3, 0)
+        else
+            WindUI:Notify({ Title = "Error",
+                Content = "Target has no character.", Duration = 2 })
+        end
+    end,
+})
+
+local viewTarget = false
+targetTab:Button({
+    Title = "View Target",
+    Callback = function()
+        if not selectedPlayer or not selectedPlayer.Character then return end
+        viewTarget = not viewTarget
+        local cam = workspace.CurrentCamera
+        cam.CameraSubject = viewTarget
+            and selectedPlayer.Character:FindFirstChild("Humanoid")
+            or localPlayer.Character:FindFirstChild("Humanoid")
+    end,
+})
+
+GH.targetView = function() return viewTarget end
+end
+
+print("target reached")
+
+-- ============================================================
+-- Mod & Mgmt
+-- ============================================================
+GH.drop = { tag = "GongHubDeathDrop", on = false, charConn = nil, diedConn = nil }
+
+function GH.dropAll()
+    local char = localPlayer.Character
+    if not char then return end
+    local function keep(tool)
+        return protectArkenstone and tool.Name == "The Arkenstone"
+    end
+    for _, tool in ipairs(localPlayer.Backpack:GetChildren()) do
+        if tool:IsA("Tool") and not keep(tool) then tool.Parent = char end
+    end
+    task.wait(0.05)
+    for _, tool in ipairs(char:GetChildren()) do
+        if tool:IsA("Tool") and not keep(tool) then
+            tool:AddTag(GH.drop.tag)
+            tool.Parent = workspace
+        end
+    end
+end
+
+function GH.dropPickup(char)
+    if not autoGrabDropped then return end
+    local deadline = os.clock() + 3
+    repeat
+        local hum = char:FindFirstChildWhichIsA("Humanoid")
+        if hum and hum.Health > 0 and autoGrabDropped then
+            for _, obj in ipairs(workspace:GetChildren()) do
+                if obj:IsA("Tool") and obj:HasTag(GH.drop.tag) and obj:FindFirstChild("Handle") then
+                    hum:EquipTool(obj)
+                end
+            end
+            local remaining = false
+            for _, obj in ipairs(workspace:GetChildren()) do
+                if obj:IsA("Tool") and obj:HasTag(GH.drop.tag) then
+                    remaining = true
+                    break
+                end
+            end
+            if not remaining then break end
+        end
+        task.wait(0.1)
+    until os.clock() > deadline or not GH.drop.on or not autoGrabDropped
+end
+
+function GH.dropSetup(char)
+    task.spawn(function() GH.dropPickup(char) end)
+    local hum = char:FindFirstChildWhichIsA("Humanoid") or char:WaitForChild("Humanoid", 10)
+    if not hum then return end
+    if GH.drop.diedConn then GH.drop.diedConn:Disconnect() end
+    GH.drop.diedConn = hum.Died:Connect(function()
+        task.wait(0.05)
+        if GH.drop.on then GH.dropAll() end
+    end)
+end
+
+function GH.dropStop()
+    local d = GH.drop
+    d.on = false
+    if d.charConn then
+        d.charConn:Disconnect()
+        d.charConn = nil
+    end
+    if d.diedConn then
+        d.diedConn:Disconnect()
+        d.diedConn = nil
+    end
+end
+
+function GH.dropToggle(v)
+    local d = GH.drop
+    GH.dropStop()
+    if not v then return end
+    d.on = true
+    if localPlayer.Character then task.spawn(GH.dropSetup, localPlayer.Character) end
+    d.charConn = localPlayer.CharacterAdded:Connect(function(char)
+        GH.dropSetup(char)
+    end)
+end
+
+do
+local cloneTab = hub:Tab({ Title = "Clone Checker", Icon = "users" })
+cloneTab:Section({ Title = "Clones" })
+cloneTab:Paragraph({ Title = " ", Desc = "Only detects Bucket and Enlighten (Arkenstone). Credits to Arcane." })
+local cloneStatus = cloneTab:Paragraph({ Title = "Status", Desc = "idle" })
+
+local cloneRowCache = {}
+local cloneAutoGen = 0
+local cloneHighlightOn = false
+local cloneHighlights = {}
+
+local function cloneHighlightClear()
+    for _, hl in pairs(cloneHighlights) do
+        pcall(function() hl:Destroy() end)
+    end
+    cloneHighlights = {}
+end
+
+local function cloneHighlightApply(found)
+    if not cloneHighlightOn then return end
+    local seen = {}
+    for _, data in ipairs(found) do
+        seen[data.model] = true
+        if not cloneHighlights[data.model] then
+            local hl = Instance.new("Highlight")
+            hl.FillColor = Color3.fromRGB(255, 255, 255)
+            hl.FillTransparency = 0.6
+            hl.OutlineColor = data.hasArken and Color3.fromRGB(0, 255, 255) or Color3.fromRGB(0, 170, 255)
+            hl.OutlineTransparency = 0
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            hl.Adornee = data.model
+            hl.Parent = coreGui
+            cloneHighlights[data.model] = hl
+        end
+    end
+    for model, hl in pairs(cloneHighlights) do
+        if not seen[model] then
+            pcall(function() hl:Destroy() end)
+            cloneHighlights[model] = nil
+        end
+    end
+end
+
+local function clearCloneRows()
+    for _, btn in ipairs(cloneRowCache) do
+        pcall(function() btn:Destroy() end)
+    end
+    cloneRowCache = {}
+end
+
+local function cloneHasItems(model)
+    local hasBucket, hasArken = false, false
+    pcall(function()
+        for _, desc in ipairs(model:GetDescendants()) do
+            local n = string.lower(desc.Name)
+            if string.find(n, "bucket") or string.find(n, "25162389") then
+                hasBucket = true
+            elseif string.find(n, "arkenstone") then
+                hasArken = true
+            end
+        end
+    end)
+    return hasBucket, hasArken
+end
+
+local function cloneOwnerLabel(model)
+    local humanoid = model:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        local hdn = humanoid.DisplayName
+        if hdn and hdn ~= "" and hdn ~= "Humanoid" then
+            for _, p in ipairs(players:GetPlayers()) do
+                if p.DisplayName == hdn or p.Name == hdn then return p.DisplayName end
+            end
+            return hdn
+        end
+    end
+
+    for _, attrName in ipairs({
+        "CreatorName", "OwnerName", "PlayerName",
+        "Owner", "Creator", "Player",
+        "SourcePlayer", "OriginalName",
+    }) do
+        local v = model:GetAttribute(attrName)
+        if v and type(v) == "string" and v ~= "" then
+            for _, p in ipairs(players:GetPlayers()) do
+                if p.DisplayName == v or p.Name == v then return p.DisplayName end
+            end
+            return v
+        end
+    end
+
+    for _, child in ipairs(model:GetChildren()) do
+        if child:IsA("ObjectValue") then
+            local val = child.Value
+            if val and val:IsA("Player") then return val.DisplayName end
+        end
+    end
+
+    local modelName = model.Name
+    local pMatch = modelName:match("^(.-)[%s_]*[Cc]lone%d*$")
+    if pMatch and pMatch ~= "" and string.lower(pMatch) ~= "clone" then
+        for _, p in ipairs(players:GetPlayers()) do
+            if string.lower(p.Name) == string.lower(pMatch)
+                or string.lower(p.DisplayName) == string.lower(pMatch) then
+                return p.DisplayName
+            end
+        end
+        return pMatch
+    end
+
+    local cMatch = modelName:match("[Cc]lone[%s_of]*([%w_]+)")
+    if cMatch and cMatch ~= "" and string.lower(cMatch) ~= "clone" then
+        for _, p in ipairs(players:GetPlayers()) do
+            if string.lower(p.Name) == string.lower(cMatch)
+                or string.lower(p.DisplayName) == string.lower(cMatch) then
+                return p.DisplayName
+            end
+        end
+        return cMatch
+    end
+
+    if string.lower(modelName) ~= "clone" then return modelName end
+    return nil
+end
+
+local function cloneFindRoot(model)
+    return model:FindFirstChild("HumanoidRootPart")
+        or model.PrimaryPart
+        or model:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function renderCloneList()
+    clearCloneRows()
+    local found = {}
+    for _, model in ipairs(workspace:GetDescendants()) do
+        if model:IsA("Model")
+            and model ~= localPlayer.Character
+            and model:FindFirstChildOfClass("Humanoid")
+            and string.find(string.lower(model.Name), "clone") then
+            local hasBucket, hasArken = cloneHasItems(model)
+            if hasBucket or hasArken then
+                table.insert(found, { model = model, hasArken = hasArken, hasBucket = hasBucket })
+            end
+        end
+    end
+
+    if #found == 0 then
+        cloneStatus:SetDesc("no clones holding items found")
+        cloneHighlightApply(found)
+        return
+    end
+
+    for _, data in ipairs(found) do
+        local owner = cloneOwnerLabel(data.model) or data.model.Name
+        local holding = data.hasArken and "Arkenstone" or "Bucket"
+        local btn = cloneTab:Button({
+            Title = "Clone(" .. owner .. ")",
+            Desc = "Holding: " .. holding,
+            Callback = function()
+                local root = cloneFindRoot(data.model)
+                local char = localPlayer.Character
+                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                if root and hrp then
+                    GH.tp.allow(2)
+                    hrp.CFrame = root.CFrame * CFrame.new(0, 0, 3)
+                else
+                    WindUI:Notify({ Title = "Clone Checker", Content = "No position found for this clone.", Duration = 2 })
+                end
+            end,
+        })
+        table.insert(cloneRowCache, btn)
+    end
+    cloneStatus:SetDesc(#found .. " clone(s) holding items")
+    cloneHighlightApply(found)
+end
+
+cloneTab:Button({ Title = "Refresh Clone List", Callback = renderCloneList })
+cloneTab:Toggle({
+    Title = "Highlight Clones",
+    Callback = function(v)
+        cloneHighlightOn = v
+        if v then
+            renderCloneList()
+        else
+            cloneHighlightClear()
+        end
+    end,
+})
+GH.cloneHighlightClear = cloneHighlightClear
+cloneTab:Toggle({
+    Title = "Auto Refresh (every 3s)",
+    Callback = function(v)
+        cloneAutoGen = cloneAutoGen + 1
+        if not v then return end
+        local gen = cloneAutoGen
+        task.spawn(function()
+            while cloneAutoGen == gen and GH.alive do
+                pcall(renderCloneList)
+                task.wait(3)
+            end
+        end)
+    end,
+})
+task.spawn(renderCloneList)
+
+end
+
+local modTab = hub:Tab({ Title = "Mod & Mgmt", Icon = "lucide:shield" })
+modTab:Section({ Title = "Chat" })
+modTab:Toggle({
+    Title = "Spy Chat",
+    Desc = "Reveals hidden/muted and colors names",
+    Value = true,
+    Callback = function(v) spyChat = v end,
+})
+modTab:Section({ Title = "Item Management" })
+modTab:Toggle({
+    Title = "Auto Pickup ALL Dropped Tools",
+    Callback = function(v) autoGrabDropped = v end,
+})
+modTab:Toggle({
+    Title = "Auto Drop Tools On Death",
+    Callback = function(v)
+        autoDropOnDeath = v
+        GH.dropToggle(v)
+    end,
+})
+modTab:Toggle({
+    Title = "Protect Arkenstone",
+    Value = true,
+    Callback = function(v) protectArkenstone = v end,
+})
+modTab:Toggle({
+    Title = "Cubes Checker",
+    Callback = function(v)
+        if v then GH.cubesEnable() else GH.cubesDisable() end
+    end,
+})
+
+modTab:Section({ Title = "Command Runner" })
+do
+local cmd1, cmd2, cmd3, cmd4, cmd5 = ";", ";", ";", ";", ";"
+local function runCmd(cmd)
+    if cmd == "" or cmd == ";" then return end
+    local msg = cmd
+    if msg:sub(1, 1) ~= ";" then msg = ";" .. msg end
+    if textChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+        local ch = textChatService:FindFirstChild("RBXGeneral", true)
+            or textChatService:FindFirstChild("RBXSystem", true)
+        if ch and ch:IsA("TextChannel") then ch:SendAsync(msg) end
+    else
+        local sayReq = replicatedStorage:FindFirstChild("SayMessageRequest", true)
+        if sayReq then sayReq:FireServer(msg, "All") end
+    end
+end
+local c1 = modTab:Input({ Title = "Command 1", Default = ";",
+    Callback = function(v) cmd1 = v end })
+modTab:Button({ Title = "Execute 1", Callback = function() runCmd(cmd1) end })
+local c2 = modTab:Input({ Title = "Command 2", Default = ";",
+    Callback = function(v) cmd2 = v end })
+modTab:Button({ Title = "Execute 2", Callback = function() runCmd(cmd2) end })
+local c3 = modTab:Input({ Title = "Command 3", Default = ";",
+    Callback = function(v) cmd3 = v end })
+modTab:Button({ Title = "Execute 3", Callback = function() runCmd(cmd3) end })
+local c4 = modTab:Input({ Title = "Command 4", Default = ";",
+    Callback = function(v) cmd4 = v end })
+modTab:Button({ Title = "Execute 4", Callback = function() runCmd(cmd4) end })
+local c5 = modTab:Input({ Title = "Command 5", Default = ";",
+    Callback = function(v) cmd5 = v end })
+modTab:Button({ Title = "Execute 5", Callback = function() runCmd(cmd5) end })
+modTab:Button({
+    Title = "Clear All Inputs",
+    Callback = function()
+        cmd1, cmd2, cmd3, cmd4, cmd5 = ";", ";", ";", ";", ";"
+        c1:Set(";") c2:Set(";") c3:Set(";") c4:Set(";") c5:Set(";")
+    end,
+})
+end
+
+print("mod reached")
+
+-- ============================================================
+-- Chat color renderer 
+-- ============================================================
+textChatService.OnIncomingMessage = function(mdata)
+    if not mdata or not mdata.Text or mdata.Text == "" then return end
+
+    local src = mdata.TextSource and mdata.TextSource.UserId
+        and players:GetPlayerByUserId(mdata.TextSource.UserId)
+    if not src then return end
+
+    local cn = ""
+    local hidden = false
+
+    if src.Neutral == true then
+        if src:GetAttribute("Arken") == true then
+            cn = "arken"
+        else
+            cn = "peasant"
+        end
+    else
+        cn = "admin"
+    end
+
+    local muted = src:HasTag("Muted")
+    if muted then
+        cn = "hidden"
+        if not spyChat and src ~= localPlayer then
+            mdata.Text = ""
+        end
+    end
+
+    local cmd = string.sub(mdata.Text, 1, string.find(mdata.Text, " ") or nil)
+    if string.sub(mdata.Text, 1, 1) == ";" then
+        cmd = string.sub(mdata.Text, 2, string.find(mdata.Text, " ") or nil)
+        if spyChat then
+            cn = "hidden"
+            hidden = true
+        else
+            if src ~= localPlayer then
+                mdata.Text = ""
+            end
+        end
+    end
+
+    local iq = nil
+    if spyChat and src:GetAttribute("IQ") then
+        if src:GetAttribute("IQ") >= 200 then
+            iq = "genius"
+            cn = "iqgenius"
+        elseif src:GetAttribute("IQ") <= 50 then
+            iq = "dumb"
+            cn = "iqdumb"
+        end
+    end
+
+    local hiddenTag = hidden and " (HIDDEN CHAT)" or ""
+    local iqTag     = iq and (" (" .. iq .. ")") or ""
+    local mutedTag  = muted and " (MUTED)" or ""
+
+    if cubes then
+        mdata.PrefixText = '<font color="' .. colorHex[cn] .. '"><b><font color=\'rgb('
+            .. tostring(colorMap[cn][1]) .. ","
+            .. tostring(colorMap[cn][2]) .. ","
+            .. tostring(colorMap[cn][3]) .. ")'>["
+            .. src.DisplayName .. hiddenTag .. iqTag .. mutedTag
+            .. "]: </font></b></font>"
+    else
+        mdata.PrefixText = '<font color="' .. colorHex[cn] .. '"><i><font color=\'rgb('
+            .. tostring(colorMap[cn][1]) .. ","
+            .. tostring(colorMap[cn][2]) .. ","
+            .. tostring(colorMap[cn][3]) .. ")'>("
+            .. src.DisplayName .. hiddenTag .. iqTag .. mutedTag
+            .. ") </font></i></font>"
+    end
+end
+
+print("chat renderer reached")
+
+-- ============================================================
+-- Character loop
+-- ============================================================
+local autoGrabNotified = setmetatable({}, { __mode = "k" })
+local function autoGrabTry(obj)
+    if not (obj.Parent == workspace and obj:IsA("Tool") and obj:FindFirstChild("Handle")) then return false end
+    local hum = humanoidRef
+    if not (hum and hum.Parent and autoGrabDropped and hum.Health > 0) then return false end
+    hum:EquipTool(obj)
+    if not autoGrabNotified[obj] then
+        autoGrabNotified[obj] = true
+        WindUI:Notify({ Title = "Auto Grab", Content = "Picked up: " .. obj.Name, Duration = 2 })
+    end
+    return true
+end
+
+GH.conns.autoGrabInstant = workspace.ChildAdded:Connect(function(obj)
+    if not autoGrabDropped or not obj:IsA("Tool") then return end
+    task.spawn(function()
+        local deadline = os.clock() + 1
+        repeat
+            if autoGrabTry(obj) then return end
+            task.wait()
+        until os.clock() > deadline or obj.Parent ~= workspace or not GH.alive
+    end)
+end)
+
+task.spawn(function()
+    while GH.alive do
+        task.wait(0.2)
+        if autoGrabDropped then
+            for _, obj in pairs(workspace:GetChildren()) do
+                autoGrabTry(obj)
+            end
+        end
+    end
+end)
+
+print("character loop reached")
+
+-- ============================================================
+-- Hopper background fetch
+-- ============================================================
+task.spawn(function()
+    task.wait(1)
+    if fetchHop then fetchHop() end
+end)
+
+local lastHopFetch = 0
+task.spawn(function()
+    while GH.alive do
+        task.wait(15)
+        if hopTab and hopTab._frame and hopTab._frame.Visible then
+            local now = tick()
+            if now - lastHopFetch >= 30 and not hop.updating then
+                lastHopFetch = now
+                if fetchHop then fetchHop() end
+            end
+        end
+    end
+end)
+
+print("hopper bg reached")
+
+function GH.shutdown()
+    if not GH.alive then return end
+    GH.alive = false
+    GH.building = false
+    pcall(function() textChatService.OnIncomingMessage = nil end)
+    for _, c in pairs(GH.conns) do pcall(function() c:Disconnect() end) end
+    GH.conns = {}
+    pcall(GH.tpDisable)
+    pcall(GH.voidDisable)
+    pcall(GH.afkDisable)
+    pcall(GH.cubesDisable)
+    pcall(GH.sprayStop)
+    pcall(GH.dropStop)
+    pcall(GH.tagStopAll)
+    if GH.rotToolShutdown then pcall(GH.rotToolShutdown) end
+    if GH.cloneHighlightClear then pcall(GH.cloneHighlightClear) end
+    if GH.tag.on then pcall(GH.tagStop) end
+    if GH.premiumTag and GH.premiumTag.on then pcall(function() GH.premiumTagSet(false) end) end
+    pcall(stopArkenForce)
+    pcall(clearStash)
+    if GH.inv and GH.inv.on() then pcall(GH.inv.disable) end
+    if antiMaptide then pcall(disableAntiMaptide) end
+    if antiGlow then pcall(disableAntiGlow) end
+    if godMode then task.spawn(function() pcall(disableGodMode) end) end
+    if antiFlingConnection then
+        antiFlingConnection:Disconnect()
+        antiFlingConnection = nil
+        pcall(function()
+            for _, p in pairs(players:GetPlayers()) do
+                if p ~= localPlayer and p.Character then
+                    for _, part in pairs(p.Character:GetDescendants()) do
+                        if part:IsA("BasePart") then part.CanCollide = true end
+                    end
+                end
+            end
+        end)
+    end
+    if GH.boomboxStop then pcall(GH.boomboxStop) end
+    if atmo then pcall(function() atmo.Density = savedAtmoDensity end) end
+    if GH.targetView and GH.targetView() then pcall(restoreCamera) end
+    shared.GongHub_GodPaused = nil
+    pcall(function() loadingGui:Destroy() end)
+end
+
+GH.finish()
+prepareAutoExecute()
+
+-- ============================================================
+-- Kill loading FIRST
+-- ============================================================
+spinnerAlive = false
+pcall(function() spinnerTxt.Text = "Done!" end)
+pcall(function()
+    tweenService:Create(card, TweenInfo.new(0.4, Enum.EasingStyle.Quint), {
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0.5, -150, 0.5, -90),
+    }):Play()
+end)
+pcall(function()
+    tweenService:Create(back, TweenInfo.new(0.5, Enum.EasingStyle.Quint), {
+        BackgroundTransparency = 1,
+    }):Play()
+end)
+task.wait(0.6)
+pcall(function()
+    if loadingGui and loadingGui.Parent then loadingGui:Destroy() end
+end)
+pcall(function()
+    local leftover = playerGui:FindFirstChild("GongHubLoading")
+    if leftover then leftover:Destroy() end
+    local wind = coreGui:FindFirstChild("WindUI_Loading")
+    if wind then wind:Destroy() end
+end)
+print("[GongHub] loading destroyed")
+
+task.spawn(function()
+    task.wait(1.5)
+
+    if not autoExecutePending then return end
+    if not autoExecute then
+        clearPending()
+        return
+    end
+    if autoExecuteLoader == "" then
+        clearPending()
+        return
+    end
+
+    local jobChanged   = (autoExecuteLastJob ~= "" and game.JobId ~= autoExecuteLastJob)
+    local placeChanged = (autoExecutePlace ~= 0 and autoExecutePlace ~= game.PlaceId)
+    local recent       = (autoExecuteTimestamp > 0 and (os.time() - autoExecuteTimestamp) < 300)
+
+    if not (jobChanged or placeChanged or recent) then
+        clearPending()
+        return
+    end
+
+    clearPending()
+end)
+
+-- ============================================================
+-- Premium tab (guarded)
+-- ============================================================
+pcall(function()
+    WindUI:SetDevIds(DevIds)
+    WindUI:SetPremiumIds(PremiumIds)
+end)
+
+GH.premiumTag = { gui = nil, on = false, charConn = nil }
+
+function GH.premiumTagApply()
+    if GH.premiumTag.gui then
+        pcall(function() GH.premiumTag.gui:Destroy() end)
+        GH.premiumTag.gui = nil
+    end
+    if not GH.premiumTag.on then return end
+    local char = localPlayer.Character
+    local head = char and (char:FindFirstChild("Head") or char:WaitForChild("Head", 5))
+    if not head or not GH.alive then return end
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "GongHubPremiumTag"
+    gui.Size = UDim2.fromOffset(140, 28)
+    gui.StudsOffset = Vector3.new(0, 4, 0)
+    gui.AlwaysOnTop = true
+    gui.Adornee = head
+    gui.Parent = coreGui
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.Text = "Premium"
+    label.TextColor3 = tagColor
+    label.TextStrokeTransparency = 0.4
+    label.Font = Enum.Font.Bangers
+    label.TextScaled = true
+    label.Parent = gui
+    GH.premiumTag.gui = gui
+end
+
+function GH.premiumTagSet(v)
+    GH.premiumTag.on = v
+    if v and not GH.premiumTag.charConn then
+        GH.premiumTag.charConn = localPlayer.CharacterAdded:Connect(function()
+            if GH.premiumTag.on then GH.premiumTagApply() end
+        end)
+    elseif not v and GH.premiumTag.charConn then
+        GH.premiumTag.charConn:Disconnect()
+        GH.premiumTag.charConn = nil
+    end
+    GH.premiumTagApply()
+end
+
+local premiumPremTab
+pcall(function()
+    premiumPremTab = hub:PremTab({ Title = "Premium", Icon = "lucide:crown" })
+end)
+
+if premiumPremTab then
+    pcall(function()
+        premiumPremTab:PremToggle({
+            Title = "Player Tags",
+            Desc = "Shows a Premium tag above your own head.",
+            Icon = "lucide:tag",
+            Value = false,
+            Callback = function(v) GH.premiumTagSet(v) end,
+        })
+    end)
+end
+
+print("premium reached")
+
+-- ============================================================
+-- Dev tab (guarded, no remote blacklist)
+-- ============================================================
+local devDevTab
+pcall(function()
+    devDevTab = hub:DevTab({ Title = "Dev", Icon = "lucide:shield" })
+end)
+
+if devDevTab then
+    pcall(function()
+        devDevTab:Button({
+            Title = "Close Panel",
+            Desc = "Destroys the GongHub GUI.",
+            Callback = function()
+                pcall(function() hub:Destroy() end)
+            end,
+        })
+    end)
+end
+
+print("dev reached")
+if devDevTab then
+    pcall(function()
+        devDevTab:Toggle({
+            Title = "Owner Tag",
+            Desc = "Shows the floating owner tag above your head.",
+            Value = true,
+            Callback = function(v)
+                if v then GH.tagStart() else GH.tagStop() end
+            end,
+        })
+    end)
+end
+
+if devDevTab then
+    pcall(function()
+        devDevTab:Button({
+            Title = "Owner Lock Status",
+            Callback = function()
+                local flag = GH.lockFlag(true)
+                WindUI:Notify({
+                    Title = "Owner Lock",
+                    Content = "Lock: " .. (flag and "on" or "off") .. "\nOwner in server: " .. (GH.ownerPresent() and "yes" or "no") .. "\nAPI: " .. GH.lockProbe(),
+                    Duration = 6,
+                })
+            end,
+        })
+    end)
+end
+
+function GH.lockProbe()
+    if GH.lock.api == "" then return "not set" end
+    if not _req then return "no request function" end
+    local ok, res = pcall(_req, { Url = GH.lock.api .. "?t=" .. os.time(), Method = "GET" })
+    if not ok or type(res) ~= "table" then return "request failed" end
+    local body = type(res.Body) == "string" and (res.Body:sub(1, 40):gsub("%s+", " ")) or ""
+    return "HTTP " .. tostring(res.StatusCode) .. " " .. body
+end
+
+function GH.lockSet(v)
+    local function note(text)
+        WindUI:Notify({ Title = "Owner Lock", Content = text, Duration = 3 })
+    end
+    if GH.lock.api == "" then
+        note("Backend URL is not set.")
+        return false
+    end
+    if not _req then
+        note("This executor has no request function.")
+        return false
+    end
+    local okT, raw = pcall(readfile, GH.lock.tokenFile)
+    local token = okT and type(raw) == "string" and raw:match("^%s*(.-)%s*$") or ""
+    if token == "" then
+        note("Owner token is missing.")
+        return false
+    end
+    local ok, res = pcall(_req, {
+        Url = GH.lock.api,
+        Method = "POST",
+        Headers = { Authorization = token, ["Content-Type"] = "text/plain" },
+        Body = v and "true" or "false",
+    })
+    if not ok or type(res) ~= "table" then
+        note("Request failed.")
+        return false
+    end
+    if res.StatusCode == 200 then
+        GH.lock.on = v
+        GH.lock.at = os.clock()
+        note(v and "Owner Lock is ON." or "Owner Lock is OFF.")
+        return true
+    end
+    local detail = type(res.Body) == "string" and (res.Body:sub(1, 40):gsub("%s+", " ")) or ""
+    note("Server answered " .. tostring(res.StatusCode) .. (res.StatusCode == 403 and " (wrong token)" or "") .. ": " .. detail)
+    return false
+end
+
+if devDevTab and GH.isOwnerId(localPlayer.UserId) then
+    pcall(function()
+        devDevTab:Input({
+            Title = "Owner Token",
+            Default = "",
+            Callback = function(v)
+                if type(v) ~= "string" or v == "" then return end
+                local ok = pcall(function() writefile(GH.lock.tokenFile, v) end)
+                WindUI:Notify({
+                    Title = "Owner Lock",
+                    Content = ok and "Token saved." or "Could not save the token.",
+                    Duration = 2,
+                })
+            end,
+        })
+        devDevTab:Toggle({
+            Title = "Owner Lock",
+            Value = GH.lock.api ~= "" and GH.lockFlag(true) or false,
+            Callback = function(v)
+                if not GH.lock.armed then return end
+                GH.lockSet(v)
+            end,
+        })
+        task.delay(2, function() GH.lock.armed = true end)
+    end)
+end
+
+do
+    local settingsTab = hub:Tab({ Title = "Settings", Icon = "settings" })
+    settingsTab:Section({ Title = "Appearance" })
+    settingsTab:Slider({
+        Title = "UI Transparency",
+        Value = { Min = 0, Max = 90, Default = 0, Suffix = "%" },
+        Callback = function(v) WindUI:SetUITransparency(v / 100) end,
+    })
+    settingsTab:Section({ Title = "Script" })
+    settingsTab:Button({
+        Title = "Unload Script",
+        Callback = function() hub:Destroy() end,
+    })
+end
+
+print("[GongHub] fully loaded")
