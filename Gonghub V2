@@ -4292,6 +4292,153 @@ modTab:Button({
 })
 end
 
+do
+    local bypassAlphabet = "acdefghjklmnopqrtvwxyz"
+    local function richTextBypass(txt)
+        if txt == nil or txt == "" then return "" end
+        local out = ""
+        for i = 1, string.len(txt) do
+            local char = string.sub(txt, i, i)
+            if i % 2 == 0 then
+                out = out .. char
+            else
+                local tag = string.sub(bypassAlphabet, math.random(1, #bypassAlphabet), math.random(1, #bypassAlphabet))
+                out = out .. "<" .. tag .. ">" .. char .. "</" .. tag .. ">"
+            end
+        end
+        return out
+    end
+
+    local rtInput = ""
+    local rtOutput = ""
+    modTab:Section({ Title = "Rich Text Bypass" })
+    modTab:Input({
+        Title = "Text",
+        Default = "",
+        Callback = function(v)
+            rtInput = v
+            rtOutput = richTextBypass(v)
+        end,
+    })
+    modTab:Button({
+        Title = "Copy",
+        Callback = function()
+            if rtOutput == "" then
+                WindUI:Notify({ Title = "Rich Text Bypass", Content = "Type something first.", Duration = 2 })
+                return
+            end
+            pcall(function() if setclipboard then setclipboard(rtOutput) end end)
+            WindUI:Notify({ Title = "Rich Text Bypass", Content = "Copied.", Duration = 2 })
+        end,
+    })
+end
+
+do
+    local mouse = localPlayer:GetMouse()
+
+    local function flashEquip(name)
+        local char = localPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not hum then return false, false end
+        local tool = char:FindFirstChild(name)
+        local wasEquipped = tool ~= nil
+        if not tool then tool = localPlayer.Backpack:FindFirstChild(name) end
+        if not tool then return false, false end
+        if not wasEquipped then
+            hum:EquipTool(tool)
+            runService.RenderStepped:Wait()
+        end
+        return true, wasEquipped
+    end
+
+    local function flashUnequip(name, wasEquipped)
+        if wasEquipped then return end
+        local char = localPlayer.Character
+        local tool = char and char:FindFirstChild(name)
+        if tool then tool.Parent = localPlayer.Backpack end
+    end
+
+    local function withTool(name, fn)
+        local ok, wasEquipped = flashEquip(name)
+        if not ok then return end
+        pcall(fn)
+        flashUnequip(name, wasEquipped)
+    end
+
+    modTab:Section({ Title = "Tools Bypasser" })
+
+    local buildBypassConn
+    modTab:Toggle({
+        Title = "Build Bypass",
+        Callback = function(v)
+            if buildBypassConn then buildBypassConn:Disconnect() buildBypassConn = nil end
+            if not v then return end
+            buildBypassConn = mouse.Button1Down:Connect(function()
+                withTool("Build", function()
+                    local event = toolEvent("Build")
+                    if event then
+                        event:FireServer(workspace.Terrain, Enum.NormalId.Top, mouse.Hit.Position, "detailed")
+                    end
+                end)
+            end)
+        end,
+    })
+
+    local paintBypassConn
+    modTab:Toggle({
+        Title = "Paint Bypass",
+        Callback = function(v)
+            if paintBypassConn then paintBypassConn:Disconnect() paintBypassConn = nil end
+            if not v then return end
+            paintBypassConn = mouse.Button1Down:Connect(function()
+                withTool("Paint", function()
+                    local event = toolEvent("Paint")
+                    if event then
+                        event:FireServer(workspace.Terrain, Enum.NormalId.Top, mouse.Hit.Position,
+                            "both 🤝", Color3.fromHSV(math.random(), 1, 1), material, "")
+                    end
+                end)
+            end)
+        end,
+    })
+
+    local deleteBypassConn
+    modTab:Toggle({
+        Title = "Delete Bypass",
+        Callback = function(v)
+            if deleteBypassConn then deleteBypassConn:Disconnect() deleteBypassConn = nil end
+            if not v then return end
+            deleteBypassConn = mouse.Button1Down:Connect(function()
+                withTool("Delete", function()
+                    local event = toolEvent("Delete")
+                    local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+                    if event and hrp then
+                        local hit = workspace:Raycast(hrp.Position, (mouse.Hit.Position - hrp.Position).Unit * deleteRange)
+                        event:FireServer(hit and hit.Instance or workspace.Terrain, hrp.Position)
+                    end
+                end)
+            end)
+        end,
+    })
+
+    local shovelBypassConn
+    modTab:Toggle({
+        Title = "Shovel Bypass",
+        Callback = function(v)
+            if shovelBypassConn then shovelBypassConn:Disconnect() shovelBypassConn = nil end
+            if not v then return end
+            shovelBypassConn = mouse.Button1Down:Connect(function()
+                withTool("Shovel", function()
+                    local event = toolEvent("Shovel")
+                    if event then
+                        event:FireServer(workspace.Terrain, Enum.NormalId.Top, mouse.Hit.Position, "dig")
+                    end
+                end)
+            end)
+        end,
+    })
+end
+
 print("mod reached")
 
 -- ============================================================
