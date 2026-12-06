@@ -44,6 +44,7 @@ local blockTrail   = false
 local killAura     = false
 local killAuraLast     = 0
 local killAuraCooldown = 0.3
+local deleteAuraLast   = 0
 local buildAura    = false
 local signAura     = false
 local rainbowAura  = false
@@ -481,6 +482,44 @@ local function equipTool(name)
     end
     return localPlayer.Character
         and (localPlayer.Character:FindFirstChild(name) or localPlayer.Backpack:FindFirstChild(name))
+end
+
+local GHFlashDepth = 0
+local function flashEquip(name)
+    local char = localPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if not hum then return false, false end
+    local tool = char:FindFirstChild(name)
+    local wasEquipped = tool ~= nil
+    if not tool then tool = localPlayer.Backpack:FindFirstChild(name) end
+    if not tool then return false, false end
+    if not wasEquipped then
+        if GHFlashDepth == 0 then
+            pcall(function() starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false) end)
+        end
+        GHFlashDepth = GHFlashDepth + 1
+        hum:EquipTool(tool)
+        runService.RenderStepped:Wait()
+    end
+    return true, wasEquipped
+end
+
+local function flashUnequip(name, wasEquipped)
+    if wasEquipped then return end
+    local char = localPlayer.Character
+    local tool = char and char:FindFirstChild(name)
+    if tool then tool.Parent = localPlayer.Backpack end
+    GHFlashDepth = math.max(0, GHFlashDepth - 1)
+    if GHFlashDepth == 0 then
+        pcall(function() starterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, true) end)
+    end
+end
+
+local function withTool(name, fn)
+    local ok, wasEquipped = flashEquip(name)
+    if not ok then return end
+    pcall(fn)
+    flashUnequip(name, wasEquipped)
 end
 
 local function randomAroundSphere(hrp, lo, hi)
@@ -1589,10 +1628,15 @@ GH.conns.render = runService.RenderStepped:Connect(function()
         end
     end
 
-    if deleteAura then
-        local d = toolEvent("Delete")
+    if deleteAura and os.clock() - deleteAuraLast >= killAuraCooldown then
         local target = nearestBrickInRange(deleteRange2)
-        if d and target then d:FireServer(target, hrp.Position) end
+        if target then
+            deleteAuraLast = os.clock()
+            withTool("Delete", function()
+                local d = toolEvent("Delete")
+                if d then d:FireServer(target, hrp.Position) end
+            end)
+        end
     end
 
     if signAura then
@@ -4335,35 +4379,6 @@ end
 
 do
     local mouse = localPlayer:GetMouse()
-
-    local function flashEquip(name)
-        local char = localPlayer.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not hum then return false, false end
-        local tool = char:FindFirstChild(name)
-        local wasEquipped = tool ~= nil
-        if not tool then tool = localPlayer.Backpack:FindFirstChild(name) end
-        if not tool then return false, false end
-        if not wasEquipped then
-            hum:EquipTool(tool)
-            runService.RenderStepped:Wait()
-        end
-        return true, wasEquipped
-    end
-
-    local function flashUnequip(name, wasEquipped)
-        if wasEquipped then return end
-        local char = localPlayer.Character
-        local tool = char and char:FindFirstChild(name)
-        if tool then tool.Parent = localPlayer.Backpack end
-    end
-
-    local function withTool(name, fn)
-        local ok, wasEquipped = flashEquip(name)
-        if not ok then return end
-        pcall(fn)
-        flashUnequip(name, wasEquipped)
-    end
 
     modTab:Section({ Title = "Tools Bypasser" })
 
