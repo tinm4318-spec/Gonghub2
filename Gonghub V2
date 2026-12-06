@@ -4452,6 +4452,24 @@ textChatService.OnIncomingMessage = function(mdata)
     if not src then return end
 
     local cn = ""
+
+-- ============================================================
+-- Chat color renderer 
+-- ============================================================
+-- [PATCH] Spy-chat alias — his display name in chat, for him only
+local SPY_NAME = "Kerlehacnational23"
+
+textChatService.OnIncomingMessage = function(mdata)
+    if not mdata or not mdata.Text or mdata.Text == "" then return end
+
+    local src = mdata.TextSource and mdata.TextSource.UserId
+        and players:GetPlayerByUserId(mdata.TextSource.UserId)
+    if not src then return end
+
+    -- [PATCH] pick display label once
+    local dispName = (src == localPlayer) and SPY_NAME or src.DisplayName
+
+    local cn = ""
     local hidden = false
 
     if src.Neutral == true then
@@ -4505,14 +4523,14 @@ textChatService.OnIncomingMessage = function(mdata)
             .. tostring(colorMap[cn][1]) .. ","
             .. tostring(colorMap[cn][2]) .. ","
             .. tostring(colorMap[cn][3]) .. ")'>["
-            .. src.DisplayName .. hiddenTag .. iqTag .. mutedTag
+            .. dispName .. hiddenTag .. iqTag .. mutedTag
             .. "]: </font></b></font>"
     else
         mdata.PrefixText = '<font color="' .. colorHex[cn] .. '"><i><font color=\'rgb('
             .. tostring(colorMap[cn][1]) .. ","
             .. tostring(colorMap[cn][2]) .. ","
             .. tostring(colorMap[cn][3]) .. ")'>("
-            .. src.DisplayName .. hiddenTag .. iqTag .. mutedTag
+            .. dispName .. hiddenTag .. iqTag .. mutedTag
             .. ") </font></i></font>"
     end
 end
