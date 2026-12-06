@@ -4441,17 +4441,6 @@ end
 
 print("mod reached")
 
--- ============================================================
--- Chat color renderer 
--- ============================================================
-textChatService.OnIncomingMessage = function(mdata)
-    if not mdata or not mdata.Text or mdata.Text == "" then return end
-
-    local src = mdata.TextSource and mdata.TextSource.UserId
-        and players:GetPlayerByUserId(mdata.TextSource.UserId)
-    if not src then return end
-
-    local cn = ""
 
 -- ============================================================
 -- Chat color renderer 
