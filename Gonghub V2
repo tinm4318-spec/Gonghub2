@@ -1,4 +1,4 @@
---GongHub(skid it and your mom explode I'm serious you skidder)
+-- GongHub(skid it nigga if you want to see your mom get rape)
 
 local coreGui          = game:GetService("CoreGui")
 local players          = game:GetService("Players")
@@ -25,9 +25,7 @@ local _req = request or (syn and syn.request) or (http and http.request)
 local SCRIPT_KEY = tostring((getgenv and getgenv().GongHubKey) or _G.GongHubKey or "@@GH_KEY@@")
 local DEFAULT_AUTOEXEC_URL = "https://gonghub2.tinm4318.workers.dev/script?key=" .. SCRIPT_KEY
 
--- ============================================================
 -- State
--- ============================================================
 local DevIds     = { 10972869437 , 11819448837 , 11814042874 , 3820024183 }
 local PremiumIds = { 10972869437, 11819448837 , 11814042874 }
 
@@ -324,9 +322,7 @@ function GH.afkDisable()
 end
 
 
--- ============================================================
 -- Auto Execute state
--- ============================================================
 local autoExecute       = false
 local autoExecuteLoader = table.concat({
     'if not game:IsLoaded() then game.Loaded:Wait() end',
@@ -444,9 +440,7 @@ end
 
 print("autoexecute state reached")
 
--- ============================================================
 -- Helpers
--- ============================================================
 local function rank(p)
     for _, id in ipairs(DevIds) do
         if p.UserId == id then return "Dev" end
@@ -647,9 +641,7 @@ GH.conns.bind = localPlayer.CharacterAdded:Connect(bindCharacter)
 
 print("helpers reached")
 
--- ============================================================
 -- Inventory Checker
--- ============================================================
 do
 local invDisplayEnabled = false
 local invDisplayTasks = {}
@@ -788,9 +780,7 @@ end
 
 print("inventory checker reached")
 
--- ============================================================
 -- Loading screen
--- ============================================================
 local spinnerAlive = true
 
 local loadingGui = Instance.new("ScreenGui")
@@ -924,9 +914,7 @@ end
 
 print("loading screen reached")
 
--- ============================================================
 -- WindUI load (guarded)
--- ============================================================
 function GH.makeUI(Library)
     local UI = { Themes = {}, theme = nil, devIds = {}, premIds = {}, IsDev = false, IsPremium = false, footer = nil }
     local counter = 0
@@ -1475,9 +1463,7 @@ WindUI:Notify({ Title = "GongHub", Content = "Loaded. Press K to toggle.", Durat
 
 print("window reached")
 
--- ============================================================
 -- About
--- ============================================================
 local about = hub:Tab({ Title = "About", Icon = "badge-question-mark", Locked = false, Border = true })
 about:Paragraph({
     Title = "Information",
@@ -1492,9 +1478,7 @@ hub:Tab({ Title = "────────────", Icon = "", Locked = tr
 
 print("about reached")
 
--- ============================================================
 -- Render loop
--- ============================================================
 local lastSafePos = nil
 
 GH.conns.render = runService.RenderStepped:Connect(function()
@@ -1672,9 +1656,7 @@ end)
 
 print("render loop reached")
 
--- ============================================================
 -- Home
--- ============================================================
 local home = hub:Tab({ Title = "Home", Icon = "house", locked = false })
 home:Section({ Title = "Inventory Display" })
 home:Toggle({
@@ -2053,9 +2035,7 @@ end
 
 print("home reached")
 
--- ============================================================
 -- Server Hopper + Auto Execute
--- ============================================================
 hub:Tab({ Title = "────>OP<────", Icon = "", Locked = true, Border = false })
 local hopTab = hub:Tab({ Title = "Server Hopper", Icon = "server" })
 
@@ -2202,9 +2182,7 @@ end
 
 print("server hopper reached")
 
--- ============================================================
 -- Build
--- ============================================================
 do
 GH.status = { gen = 0, players = nil, bricks = nil, uptime = nil }
 
@@ -2282,9 +2260,7 @@ end
 
 print("build reached")
 
--- ============================================================
 -- Stash
--- ============================================================
 do
 local buildTab = hub:Tab({ Title = "Build", Icon = "lucide:hammer" })
 local cubeSize     = 3
@@ -3025,9 +3001,7 @@ stashTab:Button({
 
 print("stash reached")
 
--- ============================================================
 -- Auras
--- ============================================================
 hub:Tab({ Title = "────>GRIEF<────", Icon = "", Locked = true, Border = false })
 local auraTab = hub:Tab({ Title = "Auras", Icon = "lucide:zap" })
 
@@ -3058,9 +3032,7 @@ auraTab:Slider({
 
 print("auras reached")
 
--- ============================================================
 -- Anti-Maptide + Anti-NaN 
--- ============================================================
 local maptideConn = nil
 local maptideLoop = nil
 
@@ -3160,9 +3132,7 @@ end
 
 print("anti-maptide reached")
 
--- ============================================================
 -- Anti-Glow
--- ============================================================
 local antiGlowConnections = {}
 
 local function enableAntiGlow()
@@ -3199,9 +3169,7 @@ end
 
 print("anti-glow reached")
 
--- ============================================================
 -- GodMode
--- ============================================================
 local godConnections = {}
 
 local function enableGodMode()
@@ -3275,14 +3243,10 @@ end
 
 print("godmode reached")
 
--- ============================================================
 -- Antis tab
--- ============================================================
 local antis = hub:Tab({ Title = "Antis", Icon = "lucide:shield-x" })
 
--- ============================================================
 -- Antis UI
--- ============================================================
 antis:Section({ Title = "Vampire" })
 antis:Toggle({
     Title = "Anti-Vamp",
@@ -3789,9 +3753,7 @@ end)
 
 print("antis reached")
 
--- ============================================================
 -- Target
--- ============================================================
 hub:Tab({ Title = "───>PLAYER<───", Icon = "", Locked = true, Border = false })
 do
 local targetTab = hub:Tab({ Title = "Target", Icon = "target", locked = false })
@@ -3929,9 +3891,7 @@ end
 
 print("target reached")
 
--- ============================================================
 -- Mod & Mgmt
--- ============================================================
 GH.drop = { tag = "GongHubDeathDrop", on = false, charConn = nil, diedConn = nil }
 
 function GH.dropAll()
@@ -4439,22 +4399,13 @@ end
 
 print("mod reached")
 
-
--- ============================================================
 -- Chat color renderer 
--- ============================================================
--- [PATCH] Spy-chat alias — his display name in chat, for him only
-local SPY_NAME = "Kerlehacnational23"
-
 textChatService.OnIncomingMessage = function(mdata)
     if not mdata or not mdata.Text or mdata.Text == "" then return end
 
     local src = mdata.TextSource and mdata.TextSource.UserId
         and players:GetPlayerByUserId(mdata.TextSource.UserId)
     if not src then return end
-
-    -- [PATCH] pick display label once
-    local dispName = (src == localPlayer) and SPY_NAME or src.DisplayName
 
     local cn = ""
     local hidden = false
@@ -4510,26 +4461,25 @@ textChatService.OnIncomingMessage = function(mdata)
             .. tostring(colorMap[cn][1]) .. ","
             .. tostring(colorMap[cn][2]) .. ","
             .. tostring(colorMap[cn][3]) .. ")'>["
-            .. dispName .. hiddenTag .. iqTag .. mutedTag
+            .. src.DisplayName .. hiddenTag .. iqTag .. mutedTag
             .. "]: </font></b></font>"
     else
         mdata.PrefixText = '<font color="' .. colorHex[cn] .. '"><i><font color=\'rgb('
             .. tostring(colorMap[cn][1]) .. ","
             .. tostring(colorMap[cn][2]) .. ","
             .. tostring(colorMap[cn][3]) .. ")'>("
-            .. dispName .. hiddenTag .. iqTag .. mutedTag
+            .. src.DisplayName .. hiddenTag .. iqTag .. mutedTag
             .. ") </font></i></font>"
     end
 end
 
 print("chat renderer reached")
 
--- ============================================================
 -- Character loop
--- ============================================================
 local autoGrabNotified = setmetatable({}, { __mode = "k" })
 local function autoGrabTry(obj)
     if not (obj.Parent == workspace and obj:IsA("Tool") and obj:FindFirstChild("Handle")) then return false end
+    if obj:HasTag(GH.drop.tag) then return false end
     local hum = humanoidRef
     if not (hum and hum.Parent and autoGrabDropped and hum.Health > 0) then return false end
     hum:EquipTool(obj)
@@ -4564,9 +4514,7 @@ end)
 
 print("character loop reached")
 
--- ============================================================
 -- Hopper background fetch
--- ============================================================
 task.spawn(function()
     task.wait(1)
     if fetchHop then fetchHop() end
@@ -4635,9 +4583,7 @@ end
 GH.finish()
 prepareAutoExecute()
 
--- ============================================================
 -- Kill loading FIRST
--- ============================================================
 spinnerAlive = false
 pcall(function() spinnerTxt.Text = "Done!" end)
 pcall(function()
@@ -4688,9 +4634,7 @@ task.spawn(function()
     clearPending()
 end)
 
--- ============================================================
 -- Premium tab (guarded)
--- ============================================================
 pcall(function()
     WindUI:SetDevIds(DevIds)
     WindUI:SetPremiumIds(PremiumIds)
@@ -4758,9 +4702,7 @@ end
 
 print("premium reached")
 
--- ============================================================
 -- Dev tab (guarded, no remote blacklist)
--- ============================================================
 local devDevTab
 pcall(function()
     devDevTab = hub:DevTab({ Title = "Dev", Icon = "lucide:shield" })
