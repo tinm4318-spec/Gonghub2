@@ -1182,7 +1182,7 @@ function GH.makeUI(Library)
         local hub = {}        local hub = {}
         function hub:Tag(c)
             if c and c.Title and win and win.SetFooter then
-                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. "  " .. c.Title) or c.Title
+                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. " " .. c.Title) or c.Title
                 pcall(function() win:SetFooter(text) end)
             end
         end
@@ -2487,7 +2487,7 @@ do
     titleBar.Size = UDim2.new(1, 0, 0, 32)
     titleBar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
     titleBar.BorderSizePixel = 0
-    titleBar.Text = "   Rotation Tool"
+    titleBar.Text = " Rotation Tool"
     titleBar.TextXAlignment = Enum.TextXAlignment.Left
     titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
     titleBar.Font = Enum.Font.GothamBold
@@ -3262,6 +3262,154 @@ end
 print("godmode reached")
 
 -- Antis tab
+GH.antiSit = { on = false, conns = {}, charConn = nil }
+
+function GH.antiSitClear()
+    for _, c in ipairs(GH.antiSit.conns) do pcall(function() c:Disconnect() end) end
+    table.clear(GH.antiSit.conns)
+end
+
+function GH.antiSitStand(hum)
+    if hum and hum.Parent and hum.Sit then
+        hum.Sit = false
+        pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+    end
+end
+
+function GH.antiSitBind(char)
+    GH.antiSitClear()
+    local s = GH.antiSit
+    if not s.on or not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 5)
+    if not hum or not s.on then return end
+    table.insert(s.conns, hum:GetPropertyChangedSignal("Sit"):Connect(function()
+        if s.on then GH.antiSitStand(hum) end
+    end))
+    table.insert(s.conns, runService.Heartbeat:Connect(function()
+        if s.on and GH.alive then GH.antiSitStand(hum) end
+    end))
+    GH.antiSitStand(hum)
+end
+
+function GH.antiSitSet(v)
+    local s = GH.antiSit
+    s.on = v == true
+    if s.charConn then s.charConn:Disconnect() s.charConn = nil end
+    GH.antiSitClear()
+    if s.on then
+        s.charConn = localPlayer.CharacterAdded:Connect(function(c) GH.antiSitBind(c) end)
+        task.spawn(GH.antiSitBind, localPlayer.Character)
+    end
+end
+
+GH.antiDrag = { on = false, conns = {}, snaps = {}, char = nil, charConn = nil, checkpoint = nil, holdUntil = 0 }
+
+function GH.antiDragProps()
+    local props = { Enabled = false, MaxForce = 0, MaxTorque = 0 }
+    pcall(function() props.ResponseStyle = Enum.DragDetectorResponseStyle.Custom end)
+    return props
+end
+
+function GH.antiDragClear()
+    local d = GH.antiDrag
+    for _, c in ipairs(d.conns) do pcall(function() c:Disconnect() end) end
+    table.clear(d.conns)
+    for det, values in pairs(d.snaps) do
+        if det.Parent then
+            for key, value in pairs(values) do
+                pcall(function() det[key] = value end)
+            end
+        end
+    end
+    table.clear(d.snaps)
+end
+
+function GH.antiDragProtect(obj)
+    local d = GH.antiDrag
+    if not d.on or d.snaps[obj] then return end
+    local isDet = false
+    pcall(function() isDet = obj:IsA("DragDetector") end)
+    if not isDet then return end
+    local values = {}
+    d.snaps[obj] = values
+    for key, value in pairs(GH.antiDragProps()) do
+        local ok, original = pcall(function() return obj[key] end)
+        if ok then
+            values[key] = original
+            pcall(function() obj[key] = value end)
+            table.insert(d.conns, obj:GetPropertyChangedSignal(key):Connect(function()
+                if d.on and obj.Parent and obj[key] ~= value then
+                    values[key] = obj[key]
+                    obj[key] = value
+                end
+            end))
+        end
+    end
+    local function dragged(plr)
+        if plr ~= localPlayer and d.on then d.holdUntil = os.clock() + 0.35 end
+    end
+    pcall(function()
+        table.insert(d.conns, obj:GetPropertyChangedSignal("DragFrame"):Connect(function() dragged(nil) end))
+        table.insert(d.conns, obj.DragStart:Connect(dragged))
+        table.insert(d.conns, obj.DragContinue:Connect(dragged))
+        table.insert(d.conns, obj.DragEnd:Connect(function() d.holdUntil = 0 end))
+    end)
+end
+
+function GH.antiDragStep(dt)
+    local d = GH.antiDrag
+    local char = d.char
+    if not d.on or not GH.alive or not char or localPlayer.Character ~= char then return end
+    if GH.freecam and GH.freecam.active then
+        d.checkpoint = nil
+        d.holdUntil = 0
+        return
+    end
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not root or not hum or hum.Health <= 0 then return end
+    if not d.checkpoint then d.checkpoint = root.CFrame end
+    if os.clock() < d.holdUntil then
+        local move = hum.MoveDirection
+        local speed = hum.WalkSpeed > 0 and hum.WalkSpeed or 16
+        root.Anchored = false
+        hum.PlatformStand = false
+        hum.Sit = false
+        hum.AutoRotate = true
+        if hum.WalkSpeed <= 0 then hum.WalkSpeed = speed end
+        local wanted = d.checkpoint + move * speed * math.clamp(dt or 1 / 60, 0, 0.05)
+        if (root.Position - wanted.Position).Magnitude > 1 then root.CFrame = wanted end
+        root.AssemblyLinearVelocity = Vector3.new(move.X * speed, math.min(0, root.AssemblyLinearVelocity.Y), move.Z * speed)
+        root.AssemblyAngularVelocity = Vector3.zero
+        d.checkpoint = wanted
+    else
+        d.checkpoint = root.CFrame
+    end
+end
+
+function GH.antiDragAttach(char)
+    local d = GH.antiDrag
+    GH.antiDragClear()
+    d.char = char
+    d.checkpoint = nil
+    d.holdUntil = 0
+    if not d.on or not char then return end
+    for _, obj in ipairs(char:GetDescendants()) do GH.antiDragProtect(obj) end
+    table.insert(d.conns, char.DescendantAdded:Connect(GH.antiDragProtect))
+    table.insert(d.conns, runService.Heartbeat:Connect(GH.antiDragStep))
+end
+
+function GH.antiDragSet(v)
+    local d = GH.antiDrag
+    d.on = v == true
+    if d.charConn then d.charConn:Disconnect() d.charConn = nil end
+    GH.antiDragClear()
+    if d.on then
+        GH.antiDragAttach(localPlayer.Character)
+        d.charConn = localPlayer.CharacterAdded:Connect(function(c) GH.antiDragAttach(c) end)
+    end
+end
+
 local antis = hub:Tab({ Title = "Antis", Icon = "lucide:shield-x" })
 
 -- Antis UI
@@ -3394,6 +3542,8 @@ antis:Toggle({
     end,
 })
 antis:Toggle({ Title = "Anti-Freeze", Callback = function(v) antiFreeze = v end })
+antis:Toggle({ Title = "Anti-Sit", Callback = function(v) GH.antiSitSet(v) end })
+antis:Toggle({ Title = "Anti-Drag", Callback = function(v) GH.antiDragSet(v) end })
 antis:Toggle({
     Title = "Anti-Maptide",
     Callback = function(v)
@@ -3771,6 +3921,204 @@ end)
 
 print("antis reached")
 
+GH.freecam = {
+    active = false,
+    speed = 48,
+    sens = 3,
+    conns = {},
+    cam = nil,
+    saved = nil,
+    controls = nil,
+    pos = Vector3.zero,
+    vel = Vector3.zero,
+    pitch = 0,
+    yaw = 0,
+    tPitch = 0,
+    tYaw = 0,
+    lookTouch = nil,
+    looking = false,
+    keysBound = false,
+    holdBound = false,
+    jumpWas = nil,
+}
+
+function GH.freecamUnlock()
+    local f = GH.freecam
+    if f.looking then
+        f.looking = false
+        pcall(function()
+            userInputService.MouseBehavior = Enum.MouseBehavior.Default
+            userInputService.MouseIconEnabled = true
+        end)
+    end
+end
+
+function GH.freecamStop()
+    local f = GH.freecam
+    if not f.active then return end
+    f.active = false
+    f.lookTouch = nil
+    GH.freecamUnlock()
+    for _, c in ipairs(f.conns) do pcall(function() c:Disconnect() end) end
+    table.clear(f.conns)
+    if f.keysBound then
+        pcall(function() game:GetService("ContextActionService"):UnbindAction("gong_FreecamKeys") end)
+        f.keysBound = false
+    end
+    if f.holdBound then
+        pcall(function() runService:UnbindFromRenderStep("gong_FreecamHold") end)
+        f.holdBound = false
+    end
+    pcall(function()
+        local char = localPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and f.jumpWas ~= nil then hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, f.jumpWas) end
+    end)
+    f.jumpWas = nil
+    pcall(function()
+        local cam = f.cam
+        local saved = f.saved
+        if cam and saved and workspace.CurrentCamera == cam and cam.CameraType == Enum.CameraType.Scriptable then
+            local char = localPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            cam.CameraSubject = (char == saved.char and saved.subject) or hum or saved.subject
+            cam.CameraType = saved.type
+            if char == saved.char then
+                cam.CFrame = saved.frame
+                cam.Focus = saved.focus
+            end
+        end
+    end)
+    f.controls = nil
+end
+
+function GH.freecamStep(dt)
+    local f = GH.freecam
+    local cam = f.cam
+    if not GH.alive or not cam or workspace.CurrentCamera ~= cam then
+        GH.freecamStop()
+        return
+    end
+    if userInputService:GetFocusedTextBox() then
+        f.vel = Vector3.zero
+        return
+    end
+    dt = math.clamp(dt, 0, 0.1)
+    local function held(key) return userInputService:IsKeyDown(key) and 1 or 0 end
+    local right = math.max(held(Enum.KeyCode.D), held(Enum.KeyCode.Right))
+        - math.max(held(Enum.KeyCode.A), held(Enum.KeyCode.Left))
+    local forward = math.max(held(Enum.KeyCode.W), held(Enum.KeyCode.Up))
+        - math.max(held(Enum.KeyCode.S), held(Enum.KeyCode.Down))
+    local up = held(Enum.KeyCode.Space) - held(Enum.KeyCode.LeftControl)
+    local move = Vector3.new(right, up, forward)
+    if userInputService.TouchEnabled and f.controls then
+        local ok, value = pcall(f.controls.GetMoveVector, f.controls)
+        if ok and typeof(value) == "Vector3" and value.Magnitude > 0 then
+            move = Vector3.new(value.X, move.Y, -value.Z)
+        end
+    end
+    if move.Magnitude > 1 then move = move.Unit end
+    local alpha = 1 - math.exp(-12 * dt)
+    f.pitch = f.pitch + (f.tPitch - f.pitch) * alpha
+    f.yaw = f.yaw + (f.tYaw - f.yaw) * alpha
+    local rotation = CFrame.fromOrientation(f.pitch, f.yaw, 0)
+    local boost = (held(Enum.KeyCode.LeftShift) == 1 or held(Enum.KeyCode.RightShift) == 1) and 3 or 1
+    local desired = (rotation.RightVector * move.X + Vector3.new(0, move.Y, 0) + rotation.LookVector * move.Z)
+        * f.speed * boost
+    f.vel = f.vel:Lerp(desired, 1 - math.exp(-8 * dt))
+    f.pos = f.pos + f.vel * dt
+    cam.CFrame = CFrame.new(f.pos) * rotation
+    cam.Focus = cam.CFrame * CFrame.new(0, 0, -32)
+end
+
+function GH.freecamStart()
+    local f = GH.freecam
+    if f.active then return true end
+    local cam = workspace.CurrentCamera
+    if not cam then return false end
+    f.cam = cam
+    f.controls = nil
+    pcall(function()
+        local scripts = localPlayer:FindFirstChild("PlayerScripts")
+        local module = scripts and scripts:FindFirstChild("PlayerModule")
+        if module then f.controls = require(module):GetControls() end
+    end)
+    f.saved = {
+        char = localPlayer.Character,
+        type = cam.CameraType,
+        subject = cam.CameraSubject,
+        frame = cam.CFrame,
+        focus = cam.Focus,
+    }
+    f.pos = cam.CFrame.Position
+    f.vel = Vector3.zero
+    f.pitch, f.yaw = cam.CFrame:ToOrientation()
+    f.tPitch, f.tYaw = f.pitch, f.yaw
+    f.lookTouch = nil
+    f.looking = false
+    f.active = true
+    cam.CameraType = Enum.CameraType.Scriptable
+
+    pcall(function()
+        game:GetService("ContextActionService"):BindActionAtPriority("gong_FreecamKeys", function()
+            if userInputService:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
+            return Enum.ContextActionResult.Sink
+        end, false, 10000,
+            Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
+            Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right,
+            Enum.KeyCode.Space, Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.LeftControl)
+        f.keysBound = true
+    end)
+
+    pcall(function()
+        local char = localPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            f.jumpWas = hum:GetStateEnabled(Enum.HumanoidStateType.Jumping)
+            hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+        end
+    end)
+    local okHold = pcall(function()
+        runService:BindToRenderStep("gong_FreecamHold", Enum.RenderPriority.Input.Value + 1, function()
+            local char = localPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum then
+                hum:Move(Vector3.zero, false)
+                hum.Jump = false
+            end
+        end)
+    end)
+    f.holdBound = okHold
+
+    table.insert(f.conns, userInputService.InputBegan:Connect(function(input, processed)
+        if processed or userInputService:GetFocusedTextBox() then return end
+        if input.UserInputType == Enum.UserInputType.Touch and input.Position.X > cam.ViewportSize.X * 0.4 then
+            f.lookTouch = input
+        elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+            f.looking = true
+            userInputService.MouseBehavior = Enum.MouseBehavior.LockCurrentPosition
+            userInputService.MouseIconEnabled = false
+        end
+    end))
+    table.insert(f.conns, userInputService.InputEnded:Connect(function(input)
+        if input == f.lookTouch then f.lookTouch = nil end
+        if input.UserInputType == Enum.UserInputType.MouseButton2 then GH.freecamUnlock() end
+    end))
+    table.insert(f.conns, userInputService.InputChanged:Connect(function(input)
+        if userInputService:GetFocusedTextBox() then return end
+        if input == f.lookTouch or (f.looking and input.UserInputType == Enum.UserInputType.MouseMovement) then
+            local k = f.sens * 0.001
+            f.tYaw = f.tYaw - input.Delta.X * k
+            f.tPitch = math.clamp(f.tPitch - input.Delta.Y * k, -math.rad(85), math.rad(85))
+        end
+    end))
+    if userInputService.WindowFocusReleased then
+        table.insert(f.conns, userInputService.WindowFocusReleased:Connect(GH.freecamUnlock))
+    end
+    table.insert(f.conns, runService.RenderStepped:Connect(GH.freecamStep))
+    return true
+end
+
 -- Target
 hub:Tab({ Title = "───>PLAYER<───", Icon = "", Locked = true, Border = false })
 do
@@ -3902,6 +4250,29 @@ targetTab:Button({
             and selectedPlayer.Character:FindFirstChild("Humanoid")
             or localPlayer.Character:FindFirstChild("Humanoid")
     end,
+})
+
+targetTab:Section({ Title = "Freecam" })
+targetTab:Button({
+    Title = "Toggle Freecam",
+    Callback = function()
+        if GH.freecam.active then
+            GH.freecamStop()
+        elseif not GH.freecamStart() then
+            WindUI:Notify({ Title = "Freecam", Content = "Camera not ready.", Duration = 2 })
+        end
+    end,
+})
+targetTab:Slider({
+    Title = "Freecam Speed",
+    Value = { Min = 8, Max = 240, Default = 48 },
+    Callback = function(v) GH.freecam.speed = v end,
+})
+targetTab:Slider({
+    Title = "Freecam Sensitivity",
+    Step = 0.1,
+    Value = { Min = 0.5, Max = 10, Default = 3 },
+    Callback = function(v) GH.freecam.sens = v end,
 })
 
 GH.targetView = function() return viewTarget end
@@ -4563,6 +4934,9 @@ function GH.shutdown()
     GH.conns = {}
     pcall(GH.tpDisable)
     pcall(GH.voidDisable)
+    pcall(GH.antiSitSet, false)
+    pcall(GH.antiDragSet, false)
+    pcall(GH.freecamStop)
     pcall(GH.afkDisable)
     pcall(GH.cubesDisable)
     pcall(GH.sprayStop)
