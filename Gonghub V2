@@ -1,4 +1,4 @@
--- GongHub(skid it nigga if you want to see your mom get raped)
+-- GongHub
 
 local coreGui          = game:GetService("CoreGui")
 local players          = game:GetService("Players")
@@ -536,6 +536,10 @@ local function killSelf()
     local hum = char:FindFirstChildOfClass("Humanoid")
     if hum then hum.Health = 0 end
     char:BreakJoints()
+end
+
+local function cmdName(p)
+    return (p.Name:gsub("_", "."))
 end
 
 local function say(msg)
@@ -1123,11 +1127,25 @@ function GH.makeUI(Library)
     end
     function UI:Notify(cfg)
         cfg = cfg or {}
-        Library:Notify({
-            Title = cfg.Title or "GongHub",
-            Description = cfg.Content or "",
-            Time = cfg.Duration or 4,
-        })
+        local ok, note = pcall(function()
+            return Library:Notify({
+                Title = cfg.Title or "GongHub",
+                Description = cfg.Content or "",
+                Time = cfg.Duration or 4,
+            })
+        end)
+        if ok and type(note) == "table" and note.Holder then
+            pcall(function()
+                note.Holder.Active = true
+                note.Holder.InputBegan:Connect(function(input)
+                    local t = input.UserInputType
+                    if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+                        note:Destroy("click")
+                    end
+                end)
+            end)
+        end
+        return note
     end
 
     function UI:CreateWindow(cfg)
@@ -1164,7 +1182,7 @@ function GH.makeUI(Library)
         local hub = {}        local hub = {}
         function hub:Tag(c)
             if c and c.Title and win and win.SetFooter then
-                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. " " .. c.Title) or c.Title
+                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. "  " .. c.Title) or c.Title
                 pcall(function() win:SetFooter(text) end)
             end
         end
@@ -2469,7 +2487,7 @@ do
     titleBar.Size = UDim2.new(1, 0, 0, 32)
     titleBar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
     titleBar.BorderSizePixel = 0
-    titleBar.Text = " Rotation Tool"
+    titleBar.Text = "   Rotation Tool"
     titleBar.TextXAlignment = Enum.TextXAlignment.Left
     titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
     titleBar.Font = Enum.Font.GothamBold
@@ -3810,12 +3828,12 @@ targetTab:Button({
             return
         end
         for _, cmd in ipairs({
-            ";mute "    .. selectedPlayer.DisplayName,
-            ";clearinv " .. selectedPlayer.DisplayName,
-            ";glitch "  .. selectedPlayer.DisplayName,
-            ";blind "   .. selectedPlayer.DisplayName,
-            ";myopic "  .. selectedPlayer.DisplayName,
-            ";freeze "  .. selectedPlayer.DisplayName,
+            ";mute "    .. cmdName(selectedPlayer),
+            ";clearinv " .. cmdName(selectedPlayer),
+            ";glitch "  .. cmdName(selectedPlayer),
+            ";blind "   .. cmdName(selectedPlayer),
+            ";myopic "  .. cmdName(selectedPlayer),
+            ";freeze "  .. cmdName(selectedPlayer),
         }) do
             say(cmd)
             task.wait(0.3)
