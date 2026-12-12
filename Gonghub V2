@@ -1135,23 +1135,21 @@ function GH.makeUI(Library)
     function UI:SetDevIds(ids) UI.devIds = ids or {} refreshAccess() end
     function UI:SetPremiumIds(ids) UI.premIds = ids or {} refreshAccess() end
     function UI:CaptureTransparency()
-        if UI.transCaptured then return end
-        UI.transCaptured = true
-        UI.transItems = {}
+        UI.transMap = UI.transMap or setmetatable({}, { __mode = "k" })
         local gui = Library.ScreenGui
         if not gui then return end
         for _, d in ipairs(gui:GetDescendants()) do
-            if d:IsA("GuiObject") then
-                table.insert(UI.transItems, { obj = d, bg = d.BackgroundTransparency })
+            if d:IsA("GuiObject") and UI.transMap[d] == nil then
+                UI.transMap[d] = d.BackgroundTransparency
             end
         end
     end
     function UI:SetUITransparency(t)
         t = math.clamp(t, 0, 0.9)
         UI:CaptureTransparency()
-        for _, item in ipairs(UI.transItems) do
-            if item.obj.Parent then
-                item.obj.BackgroundTransparency = item.bg + (1 - item.bg) * t
+        for obj, bg in pairs(UI.transMap) do
+            if obj.Parent then
+                obj.BackgroundTransparency = bg + (1 - bg) * t
             end
         end
     end
@@ -3558,6 +3556,53 @@ function GH.antiDragSet(v)
     end
 end
 
+GH.antiDeath = { on = false, has = false, lastFire = 0, diedConn = nil, charConn = nil, poll = nil }
+
+function GH.antiDeathHas()
+    local char = localPlayer.Character
+    local bp = localPlayer:FindFirstChildOfClass("Backpack")
+    return (bp and bp:FindFirstChild("The Arkenstone") ~= nil)
+        or (char and char:FindFirstChild("The Arkenstone") ~= nil)
+        or false
+end
+
+function GH.antiDeathBind(char)
+    local d = GH.antiDeath
+    if d.diedConn then d.diedConn:Disconnect() d.diedConn = nil end
+    if not d.on or not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
+    if not hum or not d.on then return end
+    d.diedConn = hum.Died:Connect(function()
+        if not d.on then return end
+        local had = d.has or GH.antiDeathHas()
+        if had and os.clock() - d.lastFire > 3 then
+            d.lastFire = os.clock()
+            say(";r15")
+        end
+    end)
+end
+
+function GH.antiDeathSet(v)
+    local d = GH.antiDeath
+    d.on = v == true
+    if d.charConn then d.charConn:Disconnect() d.charConn = nil end
+    if d.poll then d.poll:Disconnect() d.poll = nil end
+    if d.diedConn then d.diedConn:Disconnect() d.diedConn = nil end
+    d.has = false
+    if not d.on then return end
+    local last = 0
+    d.poll = runService.Heartbeat:Connect(function()
+        local now = os.clock()
+        if now - last < 0.25 then return end
+        last = now
+        local char = localPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 then d.has = GH.antiDeathHas() end
+    end)
+    d.charConn = localPlayer.CharacterAdded:Connect(function(c) GH.antiDeathBind(c) end)
+    task.spawn(GH.antiDeathBind, localPlayer.Character)
+end
+
 local antis = hub:Tab({ Title = "Antis", Icon = "lucide:shield-x" })
 
 -- Antis UI
@@ -3692,6 +3737,7 @@ antis:Toggle({
 antis:Toggle({ Title = "Anti-Freeze", Callback = function(v) antiFreeze = v end })
 antis:Toggle({ Title = "Anti-Sit", Callback = function(v) GH.antiSitSet(v) end })
 antis:Toggle({ Title = "Anti-Drag", Callback = function(v) GH.antiDragSet(v) end })
+antis:Toggle({ Title = "Anti-Death (Arkenstone)", Callback = function(v) GH.antiDeathSet(v) end })
 antis:Toggle({
     Title = "Anti-Maptide",
     Callback = function(v)
@@ -4267,6 +4313,127 @@ function GH.freecamStart()
     return true
 end
 
+GH.esp = {
+    on = false,
+    distance = true,
+    health = true,
+    outline = true,
+    nameMode = "Display Name",
+    objs = {},
+    conn = nil,
+    last = 0,
+}
+
+function GH.espDrop(plr)
+    local rec = GH.esp.objs[plr]
+    GH.esp.objs[plr] = nil
+    if not rec then return end
+    pcall(function() rec.gui:Destroy() end)
+    pcall(function() rec.hl:Destroy() end)
+end
+
+function GH.espBuild(char, head)
+    local gui = Instance.new("BillboardGui")
+    gui.Name = "GongESP"
+    gui.Adornee = head
+    gui.AlwaysOnTop = true
+    gui.Size = UDim2.fromOffset(220, 60)
+    gui.StudsOffset = Vector3.new(0, 2.8, 0)
+    gui.Parent = head
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.fromScale(1, 1)
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 13
+    label.RichText = true
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.TextStrokeColor3 = Color3.new(0, 0, 0)
+    label.TextStrokeTransparency = 0
+    label.Parent = gui
+    local hl = Instance.new("Highlight")
+    hl.Name = "GongESPOutline"
+    hl.Adornee = char
+    hl.FillTransparency = 1
+    hl.OutlineColor = Color3.new(0, 0, 0)
+    hl.OutlineTransparency = 0
+    hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    hl.Enabled = false
+    hl.Parent = char
+    return { char = char, gui = gui, label = label, hl = hl }
+end
+
+function GH.espEscape(text)
+    return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+end
+
+function GH.espUpdate(rec, plr, hum, myRoot, head)
+    local e = GH.esp
+    local lines = {}
+    if e.nameMode == "Display Name" then
+        lines[#lines + 1] = GH.espEscape(plr.DisplayName)
+    elseif e.nameMode == "Username" then
+        lines[#lines + 1] = GH.espEscape(plr.Name)
+    end
+    if e.health then
+        local maxHp = math.max(hum.MaxHealth, 1)
+        local ratio = math.clamp(hum.Health / maxHp, 0, 1)
+        local c = Color3.fromHSV(ratio * 0.33, 1, 1)
+        lines[#lines + 1] = string.format(
+            '<font color="rgb(%d,%d,%d)">HP %d/%d</font>',
+            math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255),
+            math.floor(hum.Health + 0.5), math.floor(maxHp + 0.5)
+        )
+    end
+    if e.distance and myRoot then
+        lines[#lines + 1] = string.format("%d studs", math.floor((head.Position - myRoot.Position).Magnitude + 0.5))
+    end
+    rec.gui.Enabled = #lines > 0
+    rec.label.Text = table.concat(lines, "\n")
+    rec.hl.Enabled = e.outline
+end
+
+function GH.espRefresh()
+    local e = GH.esp
+    local myChar = localPlayer.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    for _, plr in ipairs(players:GetPlayers()) do
+        if plr ~= localPlayer then
+            local char = plr.Character
+            local head = char and char:FindFirstChild("Head")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local rec = e.objs[plr]
+            if rec and (rec.char ~= char or not rec.gui.Parent or rec.gui.Adornee ~= head) then
+                GH.espDrop(plr)
+                rec = nil
+            end
+            if head and hum then
+                if not rec then
+                    rec = GH.espBuild(char, head)
+                    e.objs[plr] = rec
+                end
+                GH.espUpdate(rec, plr, hum, myRoot, head)
+            end
+        end
+    end
+    for plr in pairs(e.objs) do
+        if not plr.Parent then GH.espDrop(plr) end
+    end
+end
+
+function GH.espSet(v)
+    local e = GH.esp
+    e.on = v == true
+    if e.conn then e.conn:Disconnect() e.conn = nil end
+    for plr in pairs(e.objs) do GH.espDrop(plr) end
+    if not e.on then return end
+    e.conn = runService.Heartbeat:Connect(function()
+        local now = os.clock()
+        if now - e.last < 0.1 then return end
+        e.last = now
+        if GH.alive then GH.espRefresh() end
+    end)
+end
+
 -- Target
 hub:Tab({ Title = "───>PLAYER<───", Icon = "", Locked = true, Border = false })
 do
@@ -4424,6 +4591,18 @@ targetTab:Slider({
     Value = { Min = 0.5, Max = 10, Default = 3 },
     Callback = function(v) GH.freecam.sens = v end,
 })
+
+targetTab:Section({ Title = "Player ESP" })
+targetTab:Toggle({ Title = "Player ESP", Callback = function(v) GH.espSet(v) end })
+targetTab:Dropdown({
+    Title = "ESP Name",
+    Values = { "Display Name", "Username", "None" },
+    Value = "Display Name",
+    Callback = function(v) GH.esp.nameMode = typeof(v) == "table" and v[1] or v end,
+})
+targetTab:Toggle({ Title = "ESP Distance", Value = true, Callback = function(v) GH.esp.distance = v end })
+targetTab:Toggle({ Title = "ESP Health", Value = true, Callback = function(v) GH.esp.health = v end })
+targetTab:Toggle({ Title = "ESP Outline (Black)", Value = true, Callback = function(v) GH.esp.outline = v end })
 
 GH.targetView = function() return viewTarget end
 end
@@ -5107,6 +5286,8 @@ function GH.shutdown()
     pcall(GH.antiSitSet, false)
     pcall(GH.antiDragSet, false)
     pcall(GH.freecamStop)
+    pcall(GH.antiDeathSet, false)
+    pcall(GH.espSet, false)
     pcall(GH.afkDisable)
     pcall(GH.cubesDisable)
     pcall(GH.sprayStop)
@@ -5394,7 +5575,12 @@ do
         Title = "UI Transparency",
         Save = true,
         Value = { Min = 0, Max = 90, Default = 0, Suffix = "%" },
-        Callback = function(v) WindUI:SetUITransparency(v / 100) end,
+        Callback = function(v)
+            WindUI:SetUITransparency(v / 100)
+            if GH.restoring then
+                task.delay(2, function() WindUI:SetUITransparency(v / 100) end)
+            end
+        end,
     })
     settingsTab:Section({ Title = "Script" })
     settingsTab:Button({
@@ -5403,4 +5589,5 @@ do
     })
 end
 
+GH.finish()
 print("[GongHub] fully loaded")
