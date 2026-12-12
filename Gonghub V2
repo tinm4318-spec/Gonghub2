@@ -1649,15 +1649,33 @@ function GH.killStrike(build, paint, target)
 end
 
 local lastSafePos = nil
+GH.renderSlowAt = 0
+GH.morphOk = { Enlightened = true, Void = true, Ghost = true, ["Loading..."] = true, R6 = true, R15 = true }
 
 GH.conns.render = runService.RenderStepped:Connect(function()
+    if not (rainbowPaint or killAura or shovel or deleteMode or blockTrail or buildAura
+        or deleteAura or signAura or rainbowAura or antiMorph or antiGlitch or antiBlind
+        or antiMyopic or antiVamp or antiFog or antiColorless) then
+        lastSafePos = nil
+        return
+    end
     local char = localPlayer.Character
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
 
-    hue = (hue + hueSpeed) % 1
-    local rainbowCol = Color3.fromHSV(hue, 1, 1)
-    local mousePos = localPlayer:GetMouse().Hit.Position
+    local now = os.clock()
+    local slow = now - GH.renderSlowAt >= 0.05
+    if slow then GH.renderSlowAt = now end
+
+    local rainbowCol
+    if rainbowPaint or (blockTrail and trailType:find("rainbow")) then
+        hue = (hue + hueSpeed) % 1
+        rainbowCol = Color3.fromHSV(hue, 1, 1)
+    end
+    local mousePos
+    if rainbowPaint or shovel or deleteMode then
+        mousePos = localPlayer:GetMouse().Hit.Position
+    end
 
     if rainbowPaint then
         equipTool("Paint")
@@ -1749,31 +1767,32 @@ GH.conns.render = runService.RenderStepped:Connect(function()
         GH.paintAuraRun(hrp)
     end
 
-    if antiMorph and char:FindFirstChildOfClass("Humanoid")
-        and char:FindFirstChildOfClass("Humanoid").Health > 0 then
-        local name = char.Name
-        local disp = char:GetAttribute("DisplayName") or char.Name
-        local blacklist = { "Enlightened", "Void", "Ghost", "Loading...", "R6", "R15" }
-        local okName = name == localPlayer.Name
-        local okDisp = disp == localPlayer.DisplayName or disp == localPlayer.Name
-        for _, v in ipairs(blacklist) do
-            if name == v then okName = true end
-            if disp == v then okDisp = true end
+    if antiMorph and slow then
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 then
+            local name = char.Name
+            local disp = char:GetAttribute("DisplayName") or char.Name
+            local ok = GH.morphOk
+            local okName = name == localPlayer.Name or ok[name] == true
+            local okDisp = disp == localPlayer.DisplayName or disp == localPlayer.Name or ok[disp] == true
+            if not okName or not okDisp then killSelf() end
         end
-        if not okName or not okDisp then killSelf() end
     end
 
-    if antiGlitch and lastSafePos then
-        if (hrp.Position - lastSafePos).Magnitude > 1000 then
+    if antiGlitch then
+        if lastSafePos and (hrp.Position - lastSafePos).Magnitude > 1000 then
             hrp.Velocity = Vector3.zero
             hrp.CFrame = CFrame.new(lastSafePos)
         end
-    end
-    if hrp.Position.Y > -50 and hrp.Position.Y < 5000 then
-        lastSafePos = hrp.Position
+        local y = hrp.Position.Y
+        if y > -50 and y < 5000 then
+            lastSafePos = hrp.Position
+        end
+    else
+        lastSafePos = nil
     end
 
-    if antiBlind then
+    if antiBlind and slow then
         local blind = playerGui:FindFirstChild("Blind")
         if blind then
             blind.Enabled = false
@@ -1783,7 +1802,7 @@ GH.conns.render = runService.RenderStepped:Connect(function()
         end
     end
 
-    if antiMyopic then
+    if antiMyopic and slow then
         local blur = lighting:FindFirstChildOfClass("BlurEffect")
         if blur then blur.Enabled = false blur.Size = 0 end
     end
@@ -1795,9 +1814,9 @@ GH.conns.render = runService.RenderStepped:Connect(function()
         end
     end
 
-    if antiFog and atmo then atmo.Density = 0.4 end
+    if antiFog and atmo and atmo.Density ~= 0.4 then atmo.Density = 0.4 end
 
-    if antiColorless then
+    if antiColorless and slow then
         for _, e in ipairs(lighting:GetChildren()) do
             if e:IsA("ColorCorrectionEffect") and e.Saturation < -0.5 then
                 e.Saturation = 0 e.Contrast = 0 e.Brightness = 0 e.TintColor = Color3.new(1,1,1)
@@ -4354,12 +4373,12 @@ function GH.espBuild(char, head)
     hl.Name = "GongESPOutline"
     hl.Adornee = char
     hl.FillTransparency = 1
-    hl.OutlineColor = Color3.new(0, 0, 0)
+    hl.OutlineColor = Color3.new(1, 1, 1)
     hl.OutlineTransparency = 0
     hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     hl.Enabled = false
     hl.Parent = char
-    return { char = char, gui = gui, label = label, hl = hl }
+    return { char = char, gui = gui, label = label, hl = hl, text = nil, guiOn = nil, hlOn = nil }
 end
 
 function GH.espEscape(text)
@@ -4375,21 +4394,41 @@ function GH.espUpdate(rec, plr, hum, myRoot, head)
         lines[#lines + 1] = GH.espEscape(plr.Name)
     end
     if e.health then
-        local maxHp = math.max(hum.MaxHealth, 1)
-        local ratio = math.clamp(hum.Health / maxHp, 0, 1)
+        local hp, maxHp = hum.Health, hum.MaxHealth
+        local hpInf = hp >= 9e18
+        local maxInf = maxHp >= 9e18
+        local ratio = (hpInf or maxInf) and 1 or math.clamp(hp / math.max(maxHp, 1), 0, 1)
         local c = Color3.fromHSV(ratio * 0.33, 1, 1)
+        local hpText
+        if hpInf then
+            hpText = "HP inf"
+        elseif maxInf then
+            hpText = string.format("HP %d/inf", math.floor(hp + 0.5))
+        else
+            hpText = string.format("HP %d/%d", math.floor(hp + 0.5), math.floor(math.max(maxHp, 1) + 0.5))
+        end
         lines[#lines + 1] = string.format(
-            '<font color="rgb(%d,%d,%d)">HP %d/%d</font>',
-            math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255),
-            math.floor(hum.Health + 0.5), math.floor(maxHp + 0.5)
+            '<font color="rgb(%d,%d,%d)">%s</font>',
+            math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255), hpText
         )
     end
     if e.distance and myRoot then
         lines[#lines + 1] = string.format("%d studs", math.floor((head.Position - myRoot.Position).Magnitude + 0.5))
     end
-    rec.gui.Enabled = #lines > 0
-    rec.label.Text = table.concat(lines, "\n")
-    rec.hl.Enabled = e.outline
+    local text = table.concat(lines, "\n")
+    local guiOn = #lines > 0
+    if rec.guiOn ~= guiOn then
+        rec.guiOn = guiOn
+        rec.gui.Enabled = guiOn
+    end
+    if rec.text ~= text then
+        rec.text = text
+        rec.label.Text = text
+    end
+    if rec.hlOn ~= e.outline then
+        rec.hlOn = e.outline
+        rec.hl.Enabled = e.outline
+    end
 end
 
 function GH.espRefresh()
@@ -4428,7 +4467,7 @@ function GH.espSet(v)
     if not e.on then return end
     e.conn = runService.Heartbeat:Connect(function()
         local now = os.clock()
-        if now - e.last < 0.1 then return end
+        if now - e.last < 0.15 then return end
         e.last = now
         if GH.alive then GH.espRefresh() end
     end)
@@ -4602,7 +4641,7 @@ targetTab:Dropdown({
 })
 targetTab:Toggle({ Title = "ESP Distance", Value = true, Callback = function(v) GH.esp.distance = v end })
 targetTab:Toggle({ Title = "ESP Health", Value = true, Callback = function(v) GH.esp.health = v end })
-targetTab:Toggle({ Title = "ESP Outline (Black)", Value = true, Callback = function(v) GH.esp.outline = v end })
+targetTab:Toggle({ Title = "ESP Outline (White)", Value = true, Callback = function(v) GH.esp.outline = v end })
 
 GH.targetView = function() return viewTarget end
 end
@@ -4715,6 +4754,7 @@ cloneTab:Paragraph({ Title = " ", Desc = "Only detects Bucket and Enlighten (Ark
 local cloneStatus = cloneTab:Paragraph({ Title = "Status", Desc = "idle" })
 
 local cloneRowCache = {}
+local cloneLastFound = nil
 local cloneAutoGen = 0
 local cloneHighlightOn = false
 local cloneHighlights = {}
@@ -4771,6 +4811,36 @@ local function cloneHasItems(model)
         end
     end)
     return hasBucket, hasArken
+end
+
+local cloneSkip = { Bricks = true, PlacedBlocks = true, Terrain = true, Camera = true }
+
+local function cloneScan(parent, depth, out)
+    for _, child in ipairs(parent:GetChildren()) do
+        if not cloneSkip[child.Name] then
+            if child:IsA("Model") then
+                if child:FindFirstChildOfClass("Humanoid") then
+                    if child ~= localPlayer.Character and string.find(string.lower(child.Name), "clone") then
+                        out[#out + 1] = child
+                    end
+                elseif depth > 0 then
+                    cloneScan(child, depth - 1, out)
+                end
+            elseif child:IsA("Folder") and depth > 0 then
+                cloneScan(child, depth - 1, out)
+            end
+        end
+    end
+end
+
+local function cloneSame(a, b)
+    if not a or #a ~= #b then return false end
+    for i = 1, #a do
+        if a[i].model ~= b[i].model or a[i].hasArken ~= b[i].hasArken or a[i].hasBucket ~= b[i].hasBucket then
+            return false
+        end
+    end
+    return true
 end
 
 local function cloneOwnerLabel(model)
@@ -4840,19 +4910,21 @@ local function cloneFindRoot(model)
 end
 
 local function renderCloneList()
-    clearCloneRows()
+    local models = {}
+    cloneScan(workspace, 4, models)
     local found = {}
-    for _, model in ipairs(workspace:GetDescendants()) do
-        if model:IsA("Model")
-            and model ~= localPlayer.Character
-            and model:FindFirstChildOfClass("Humanoid")
-            and string.find(string.lower(model.Name), "clone") then
-            local hasBucket, hasArken = cloneHasItems(model)
-            if hasBucket or hasArken then
-                table.insert(found, { model = model, hasArken = hasArken, hasBucket = hasBucket })
-            end
+    for _, model in ipairs(models) do
+        local hasBucket, hasArken = cloneHasItems(model)
+        if hasBucket or hasArken then
+            table.insert(found, { model = model, hasArken = hasArken, hasBucket = hasBucket })
         end
     end
+    if cloneSame(cloneLastFound, found) then
+        cloneHighlightApply(found)
+        return
+    end
+    cloneLastFound = found
+    clearCloneRows()
 
     if #found == 0 then
         cloneStatus:SetDesc("no clones holding items found")
