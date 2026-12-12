@@ -43,6 +43,8 @@ local killAuraCooldown = 0.3
 local buildAura    = false
 local signAura     = false
 local rainbowAura  = false
+local auraNeon     = false
+local trailNeon    = false
 local deleteAura   = false
 local deleteRange  = 500
 local deleteRange2 = 20
@@ -118,6 +120,34 @@ end
 
 function GH.wrap(tab, tabName)
     if type(tab) ~= "table" then return tab end
+    pcall(function()
+        local origSlider = tab.Slider
+        if type(origSlider) ~= "function" then return end
+        tab.Slider = function(self, cfg)
+            if type(cfg) ~= "table" or not cfg.Save or not cfg.Title or type(cfg.Value) ~= "table" then
+                return origSlider(self, cfg)
+            end
+            local key = tostring(tabName) .. "/" .. tostring(cfg.Title)
+            local cb = cfg.Callback
+            local baseline = cfg.Value.Default or cfg.Value.Min or 0
+            local start = baseline
+            if type(GH.data[key]) == "number" then
+                start = math.clamp(GH.data[key], cfg.Value.Min or GH.data[key], cfg.Value.Max or GH.data[key])
+            end
+            local value = {}
+            for k, v in pairs(cfg.Value) do value[k] = v end
+            value.Default = start
+            cfg.Value = value
+            cfg.Callback = function(v)
+                if GH.building then return end
+                GH.data[key] = v
+                GH.save()
+                if cb then cb(v) end
+            end
+            if cb then table.insert(GH.entries, { cb = cb, start = start, baseline = baseline }) end
+            return origSlider(self, cfg)
+        end
+    end)
     local okGet, orig = pcall(function() return tab.Toggle end)
     if not okGet or type(orig) ~= "function" then return tab end
     local okSet = pcall(function()
@@ -1497,6 +1527,129 @@ hub:Tab({ Title = "────────────", Icon = "", Locked = tr
 print("about reached")
 
 -- Render loop
+GH.mine = { folder = nil, last = nil }
+
+function GH.mineLast()
+    local bricks = workspace:FindFirstChild("Bricks")
+    local mine = bricks and bricks:FindFirstChild(localPlayer.Name)
+    local m = GH.mine
+    if mine ~= m.folder then
+        if GH.conns.mineAdded then GH.conns.mineAdded:Disconnect() GH.conns.mineAdded = nil end
+        m.folder = mine
+        m.last = nil
+        if mine then
+            GH.conns.mineAdded = mine.ChildAdded:Connect(function(c) m.last = c end)
+        end
+    end
+    local last = m.last
+    if mine and last and last.Parent == mine then return last end
+    return nil
+end
+
+GH.paintAura = {
+    pool = {},
+    poolAt = -math.huge,
+    poolPos = nil,
+    poolRange = nil,
+    params = nil,
+    folder = nil,
+    cursor = 1,
+    hue = 0,
+    budget = 24,
+    budgetAt = os.clock(),
+    rate = 475,
+    burst = 24,
+    trailLast = nil,
+}
+
+function GH.paintPool(hrp, range)
+    local a = GH.paintAura
+    local now = os.clock()
+    if now - a.poolAt < 0.1 and a.poolRange == range and a.poolPos and (hrp.Position - a.poolPos).Magnitude < 0.25 then
+        return a.pool
+    end
+    a.pool = {}
+    a.poolAt = now
+    a.poolPos = hrp.Position
+    a.poolRange = range
+    local folder = workspace:FindFirstChild("Bricks") or workspace:FindFirstChild("PlacedBlocks")
+    if not folder then return a.pool end
+    if a.folder ~= folder or not a.params then
+        a.folder = folder
+        local ok, params = pcall(function()
+            local p = OverlapParams.new()
+            p.FilterType = Enum.RaycastFilterType.Include
+            p.FilterDescendantsInstances = { folder }
+            p.MaxParts = 0
+            return p
+        end)
+        a.params = ok and params or nil
+    end
+    local found
+    if a.params then
+        local ok, result = pcall(workspace.GetPartBoundsInRadius, workspace, hrp.Position, range, a.params)
+        if ok and type(result) == "table" then found = result end
+    end
+    if found then
+        for _, part in ipairs(found) do
+            if part.Parent and part:IsA("BasePart") and (part.Position - hrp.Position).Magnitude <= range then
+                a.pool[#a.pool + 1] = part
+            end
+        end
+    else
+        local one = nearestBrickInRange(range)
+        if one then a.pool[1] = one end
+    end
+    return a.pool
+end
+
+function GH.paintAuraRun(hrp)
+    local a = GH.paintAura
+    local char = localPlayer.Character
+    local tool = char and (char:FindFirstChild("Paint") or localPlayer.Backpack:FindFirstChild("Paint"))
+    if not tool then return end
+    if tool.Parent ~= char then tool.Parent = char end
+    local event = tool:FindFirstChild("Event", true)
+    if not event then return end
+    local now = os.clock()
+    a.budget = math.min(a.burst, a.budget + math.max(0, now - a.budgetAt) * a.rate)
+    a.budgetAt = now
+    local pool = GH.paintPool(hrp, paintRange)
+    local n = #pool
+    if n == 0 then return end
+    local mat = auraNeon and "neon" or "plastic"
+    local step = math.max(0.001, hueSpeed * 10)
+    local startedAt = os.clock()
+    local shots = 0
+    while a.budget >= 1 and shots < a.burst and shots < n and os.clock() - startedAt < 0.002 do
+        if a.cursor > n then a.cursor = 1 end
+        local part = pool[a.cursor]
+        a.cursor = a.cursor + 1
+        if part.Parent then
+            a.hue = (a.hue + step) % 1
+            event:FireServer(part, Enum.NormalId.Left, hrp.Position, "both 🤝", Color3.fromHSV(a.hue, 1, 1), mat, "")
+            a.budget = a.budget - 1
+            shots = shots + 1
+        end
+    end
+end
+
+function GH.killStrike(build, paint, target)
+    local before = GH.mineLast()
+    build:FireServer(workspace.Terrain, Enum.NormalId.Top, target.Position, "detailed")
+    task.spawn(function()
+        local deadline = os.clock() + 0.4
+        local brick
+        repeat
+            task.wait()
+            brick = GH.mineLast()
+        until (brick and brick ~= before) or os.clock() > deadline or not GH.alive
+        if brick and brick ~= before then
+            paint:FireServer(brick, Enum.NormalId.Top, target.Position, "both 🤝", Color3.new(0, 0, 0), "toxic", "")
+        end
+    end)
+end
+
 local lastSafePos = nil
 
 GH.conns.render = runService.RenderStepped:Connect(function()
@@ -1517,7 +1670,7 @@ GH.conns.render = runService.RenderStepped:Connect(function()
         end
     end
 
-    if killAura then
+    if killAura and os.clock() - killAuraLast >= killAuraCooldown then
         local nearest, nearestDist = nil, deleteRange
         for _, p in ipairs(players:GetPlayers()) do
             if p ~= localPlayer and p.Character
@@ -1530,18 +1683,10 @@ GH.conns.render = runService.RenderStepped:Connect(function()
             end
         end
         if nearest then
+            killAuraLast = os.clock()
             equipTool("Build") equipTool("Paint")
             local build = toolEvent("Build") local paint = toolEvent("Paint")
-            if build and paint then
-                local folder = workspace:FindFirstChild("Bricks")
-                local mine = folder and folder:FindFirstChild(localPlayer.Name)
-                build:FireServer(workspace.Terrain, Enum.NormalId.Top, nearest.Position, "detailed")
-                local newBrick = mine and mine:GetChildren()[#mine:GetChildren()]
-                if newBrick then
-                    paint:FireServer(newBrick, Enum.NormalId.Top, nearest.Position,
-                        "both 🤝", Color3.new(0,0,0), "toxic", "")
-                end
-            end
+            if build and paint then GH.killStrike(build, paint, nearest) end
         end
     end
 
@@ -1570,12 +1715,11 @@ GH.conns.render = runService.RenderStepped:Connect(function()
             if isRainbow then
                 equipTool("Paint")
                 local paint = toolEvent("Paint")
-                local folder = workspace:FindFirstChild("Bricks")
-                local mine = folder and folder:FindFirstChild(localPlayer.Name)
-                local newBrick = mine and mine:GetChildren()[#mine:GetChildren()]
-                if paint and newBrick then
+                local newBrick = GH.mineLast()
+                if paint and newBrick and newBrick ~= GH.paintAura.trailLast then
+                    GH.paintAura.trailLast = newBrick
                     paint:FireServer(newBrick, Enum.NormalId.Top, hrp.Position,
-                        "both 🤝", rainbowCol, material, "")
+                        "both 🤝", rainbowCol, trailNeon and "neon" or material, "")
                 end
             end
         end
@@ -1604,12 +1748,7 @@ GH.conns.render = runService.RenderStepped:Connect(function()
     end
 
     if rainbowAura then
-        local p = toolEvent("Paint")
-        local target = nearestBrickInRange(paintRange)
-        if p and target then
-            p:FireServer(target, Enum.NormalId.Top, hrp.Position,
-                "both 🤝", rainbowCol, "plastic", "")
-        end
+        GH.paintAuraRun(hrp)
     end
 
     if antiMorph and char:FindFirstChildOfClass("Humanoid")
@@ -1821,6 +1960,7 @@ home:Dropdown({
     Callback = function(v) trailType = typeof(v) == "table" and v[1] or v end,
 })
 home:Toggle({ Title = "Block Trail", Callback = function(v) blockTrail = v end })
+home:Toggle({ Title = "Rainbow Trail Neon", Callback = function(v) trailNeon = v end })
 
 home:Section({ Title = "Settings" })
 home:Slider({
@@ -3047,6 +3187,14 @@ auraTab:Slider({
     Value = { Min = 5, Max = 500, Default = 20 },
     Callback = function(v) paintRange = v end,
 })
+auraTab:Toggle({ Title = "Rainbow Aura Neon", Callback = function(v) auraNeon = v end })
+auraTab:Slider({
+    Title = "Kill Aura Delay",
+    Step = 0.05,
+    Save = true,
+    Value = { Min = 0.05, Max = 1, Default = 0.3, Suffix = "s" },
+    Callback = function(v) killAuraCooldown = v end,
+})
 
 print("auras reached")
 
@@ -4265,12 +4413,14 @@ targetTab:Button({
 })
 targetTab:Slider({
     Title = "Freecam Speed",
+    Save = true,
     Value = { Min = 8, Max = 240, Default = 48 },
     Callback = function(v) GH.freecam.speed = v end,
 })
 targetTab:Slider({
     Title = "Freecam Sensitivity",
     Step = 0.1,
+    Save = true,
     Value = { Min = 0.5, Max = 10, Default = 3 },
     Callback = function(v) GH.freecam.sens = v end,
 })
@@ -4301,28 +4451,47 @@ function GH.dropAll()
     end
 end
 
+GH.grabTries = setmetatable({}, { __mode = "k" })
+
+function GH.grabTool(obj, hum, hrp)
+    if not obj or obj.Parent ~= workspace then return false end
+    local tries = (GH.grabTries[obj] or 0) + 1
+    GH.grabTries[obj] = tries
+    pcall(function() hum:EquipTool(obj) end)
+    if tries >= 2 and obj.Parent == workspace and firetouchinterest and hrp then
+        local handle = obj:FindFirstChild("Handle")
+        if handle then
+            pcall(function()
+                firetouchinterest(hrp, handle, 0)
+                firetouchinterest(hrp, handle, 1)
+            end)
+        end
+    end
+    return true
+end
+
 function GH.dropPickup(char)
     if not autoGrabDropped then return end
-    local deadline = os.clock() + 3
+    local startedAt = os.clock()
+    local deadline = startedAt + 20
+    local sawAny = false
     repeat
+        if localPlayer.Character ~= char then return end
         local hum = char:FindFirstChildWhichIsA("Humanoid")
-        if hum and hum.Health > 0 and autoGrabDropped then
-            for _, obj in ipairs(workspace:GetChildren()) do
-                if obj:IsA("Tool") and obj:HasTag(GH.drop.tag) and obj:FindFirstChild("Handle") then
-                    hum:EquipTool(obj)
-                end
-            end
-            local remaining = false
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hum and hrp and hum.Health > 0 and autoGrabDropped then
+            local remaining = 0
             for _, obj in ipairs(workspace:GetChildren()) do
                 if obj:IsA("Tool") and obj:HasTag(GH.drop.tag) then
-                    remaining = true
-                    break
+                    remaining = remaining + 1
+                    sawAny = true
+                    if obj:FindFirstChild("Handle") then GH.grabTool(obj, hum, hrp) end
                 end
             end
-            if not remaining then break end
+            if remaining == 0 and (sawAny or os.clock() - startedAt > 2) then break end
         end
         task.wait(0.1)
-    until os.clock() > deadline or not GH.drop.on or not autoGrabDropped
+    until os.clock() > deadline or not GH.drop.on or not autoGrabDropped or not GH.alive
 end
 
 function GH.dropSetup(char)
@@ -4868,10 +5037,11 @@ print("chat renderer reached")
 local autoGrabNotified = setmetatable({}, { __mode = "k" })
 local function autoGrabTry(obj)
     if not (obj.Parent == workspace and obj:IsA("Tool") and obj:FindFirstChild("Handle")) then return false end
-    if obj:HasTag(GH.drop.tag) then return false end
-    local hum = humanoidRef
-    if not (hum and hum.Parent and autoGrabDropped and hum.Health > 0) then return false end
-    hum:EquipTool(obj)
+    local char = localPlayer.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not (hum and hrp and autoGrabDropped and hum.Health > 0) then return false end
+    GH.grabTool(obj, hum, hrp)
     if not autoGrabNotified[obj] then
         autoGrabNotified[obj] = true
         WindUI:Notify({ Title = "Auto Grab", Content = "Picked up: " .. obj.Name, Duration = 2 })
@@ -5222,6 +5392,7 @@ do
     settingsTab:Section({ Title = "Appearance" })
     settingsTab:Slider({
         Title = "UI Transparency",
+        Save = true,
         Value = { Min = 0, Max = 90, Default = 0, Suffix = "%" },
         Callback = function(v) WindUI:SetUITransparency(v / 100) end,
     })
