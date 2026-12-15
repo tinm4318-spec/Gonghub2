@@ -308,7 +308,7 @@ function GH.voidStep()
         GH.tp.allow(0.5)
         root.CFrame = root.CFrame + Vector3.new(0, floatY - pos.Y, 0)
         local v = root.AssemblyLinearVelocity
-        root.AssemblyLinearVelocity = Vector3.new(v.X, 0, v.Z)
+        root.AssemblyLinearVelocity = Vector3.new(v.X, math.max(v.Y, 0), v.Z)
         root.AssemblyAngularVelocity = Vector3.zero
     end
 end
@@ -706,7 +706,8 @@ end
 
 GH.stack = setmetatable({}, { __mode = "k" })
 GH.stackW = 240
-GH.stackH = 88
+GH.stackH = 160
+GH.stackBoards = setmetatable({}, { __mode = "k" })
 GH.stackOrder = { "esp", "prem", "tag", "inv" }
 
 function GH.stackBoard(head, name)
@@ -716,7 +717,68 @@ function GH.stackBoard(head, name)
     gui.AlwaysOnTop = true
     gui.Size = UDim2.fromOffset(GH.stackW, GH.stackH * 2)
     gui.StudsOffset = Vector3.new(0, 2.4, 0)
+    gui.MaxDistance = GH.stackRange()
+    GH.stackBoards[gui] = true
     return gui
+end
+
+function GH.stackRange()
+    if GH.freecam and GH.freecam.active then return 160 end
+    return math.huge
+end
+
+function GH.stackRefreshRange()
+    local range = GH.stackRange()
+    for gui in pairs(GH.stackBoards) do
+        if gui.Parent then pcall(function() gui.MaxDistance = range end) end
+    end
+end
+
+function GH.bubbleFreecam(on)
+    local ok, cfg = pcall(function() return textChatService:FindFirstChildOfClass("BubbleChatConfiguration") end)
+    if not ok or not cfg then return end
+    if on then
+        if not GH.bubbleSaved then
+            GH.bubbleSaved = { MaxDistance = cfg.MaxDistance, MinimizeDistance = cfg.MinimizeDistance }
+        end
+        pcall(function()
+            cfg.MaxDistance = 80
+            cfg.MinimizeDistance = 25
+        end)
+    elseif GH.bubbleSaved then
+        local saved = GH.bubbleSaved
+        GH.bubbleSaved = nil
+        pcall(function()
+            cfg.MaxDistance = saved.MaxDistance
+            cfg.MinimizeDistance = saved.MinimizeDistance
+        end)
+    end
+end
+
+function GH.invLines(items)
+    local lines, counts = {}, {}
+    local cur, n = "", 0
+    for _, name in ipairs(items) do
+        local piece = n == 0 and name or (cur .. ", " .. name)
+        if n > 0 and #piece > 34 then
+            lines[#lines + 1] = cur
+            counts[#counts + 1] = n
+            cur, n = name, 1
+        else
+            cur, n = piece, n + 1
+        end
+    end
+    if n > 0 then
+        lines[#lines + 1] = cur
+        counts[#counts + 1] = n
+    end
+    if #lines > 5 then
+        local shown = 0
+        for i = 1, 4 do shown = shown + counts[i] end
+        for i = #lines, 5, -1 do lines[i] = nil end
+        lines[5] = "+" .. (#items - shown) .. " more"
+    end
+    return lines
 end
 
 function GH.stackLabel(gui)
@@ -793,7 +855,7 @@ local function createInvGui(player)
     textLabel.TextStrokeTransparency = 0
     textLabel.Font = Enum.Font.SourceSansBold
     textLabel.TextSize = 12
-    GH.stackSet(player, "inv", textLabel, 16)
+    GH.stackSet(player, "inv", textLabel, 0)
 end
 
 local function updateInvGui(player)
@@ -811,9 +873,10 @@ local function updateInvGui(player)
     end
     local textLabel = billboard and billboard:FindFirstChildOfClass("TextLabel")
     if textLabel then
-        local text = table.concat(getPlayerInventory(player), ", ")
+        local lines = GH.invLines(getPlayerInventory(player))
+        local text = table.concat(lines, "\n")
         if textLabel.Text ~= text then textLabel.Text = text end
-        GH.stackSet(player, "inv", textLabel, 16)
+        GH.stackSet(player, "inv", textLabel, #lines * 14)
     end
 end
 
@@ -4299,6 +4362,8 @@ function GH.freecamStop()
     f.active = false
     f.lookTouch = nil
     GH.freecamUnlock()
+    GH.stackRefreshRange()
+    GH.bubbleFreecam(false)
     for _, c in ipairs(f.conns) do pcall(function() c:Disconnect() end) end
     table.clear(f.conns)
     if f.keysBound then
@@ -4398,6 +4463,8 @@ function GH.freecamStart()
     f.looking = false
     f.active = true
     cam.CameraType = Enum.CameraType.Scriptable
+    GH.stackRefreshRange()
+    GH.bubbleFreecam(true)
 
     pcall(function()
         game:GetService("ContextActionService"):BindActionAtPriority("gong_FreecamKeys", function()
@@ -4465,6 +4532,7 @@ GH.esp = {
     health = true,
     outline = true,
     nameMode = "Display Name",
+    limit = 10,
     objs = {},
     conn = nil,
     last = 0,
@@ -4477,6 +4545,61 @@ function GH.espDrop(plr)
     if not rec then return end
     pcall(function() rec.gui:Destroy() end)
     pcall(function() rec.hl:Destroy() end)
+    if rec.box then pcall(function() rec.box:Destroy() end) end
+end
+
+function GH.espInvisible(char)
+    local seen = false
+    for _, part in ipairs(char:GetChildren()) do
+        if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+            seen = true
+            if part.Transparency < 0.9 then return false end
+        end
+    end
+    return seen
+end
+
+function GH.espOutline(rec, on, now)
+    if not on then
+        if rec.hlOn then
+            rec.hlOn = false
+            rec.hl.Enabled = false
+        end
+        if rec.boxOn then
+            rec.boxOn = false
+            if rec.box then rec.box.Visible = false end
+        end
+        return
+    end
+    if now - rec.invAt > 0.5 then
+        rec.invAt = now
+        rec.invisible = GH.espInvisible(rec.char)
+    end
+    local wantHl = not rec.invisible
+    if rec.hlOn ~= wantHl then
+        rec.hlOn = wantHl
+        rec.hl.Enabled = wantHl
+    end
+    if rec.invisible then
+        if not rec.box then
+            local box = Instance.new("SelectionBox")
+            box.Name = "GongESPBox"
+            box.Adornee = rec.char
+            box.Color3 = Color3.new(1, 1, 1)
+            box.LineThickness = 0.03
+            box.SurfaceTransparency = 1
+            box.Visible = false
+            box.Parent = rec.char
+            rec.box = box
+        end
+        if not rec.boxOn then
+            rec.boxOn = true
+            rec.box.Visible = true
+        end
+    elseif rec.boxOn then
+        rec.boxOn = false
+        if rec.box then rec.box.Visible = false end
+    end
 end
 
 function GH.espBuild(char, head)
@@ -4498,7 +4621,7 @@ function GH.espBuild(char, head)
     hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
     hl.Enabled = false
     hl.Parent = char
-    return { char = char, gui = gui, label = label, hl = hl, text = nil, guiOn = nil, hlOn = nil }
+    return { char = char, gui = gui, label = label, hl = hl, text = nil, guiOn = nil, hlOn = nil, box = nil, boxOn = false, invAt = 0, invisible = false }
 end
 
 function GH.espEscape(text)
@@ -4546,16 +4669,16 @@ function GH.espUpdate(rec, plr, hum, myRoot, head)
         rec.label.Text = text
     end
     GH.stackSet(plr, "esp", rec.label, guiOn and #lines * 16 or 0)
-    if rec.hlOn ~= e.outline then
-        rec.hlOn = e.outline
-        rec.hl.Enabled = e.outline
-    end
 end
 
 function GH.espRefresh()
     local e = GH.esp
     local myChar = localPlayer.Character
     local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local cam = workspace.CurrentCamera
+    local camPos = cam and cam.CFrame.Position or Vector3.zero
+    local list = {}
+    local now = os.clock()
     for _, plr in ipairs(players:GetPlayers()) do
         if plr ~= localPlayer then
             local char = plr.Character
@@ -4572,8 +4695,13 @@ function GH.espRefresh()
                     e.objs[plr] = rec
                 end
                 GH.espUpdate(rec, plr, hum, myRoot, head)
+                list[#list + 1] = { rec = rec, d = (head.Position - camPos).Magnitude }
             end
         end
+    end
+    table.sort(list, function(a, b) return a.d < b.d end)
+    for i, item in ipairs(list) do
+        GH.espOutline(item.rec, e.outline and i <= e.limit, now)
     end
     for plr in pairs(e.objs) do
         if not plr.Parent then GH.espDrop(plr) end
@@ -4763,6 +4891,12 @@ targetTab:Dropdown({
 targetTab:Toggle({ Title = "ESP Distance", Value = true, Callback = function(v) GH.esp.distance = v end })
 targetTab:Toggle({ Title = "ESP Health", Value = true, Callback = function(v) GH.esp.health = v end })
 targetTab:Toggle({ Title = "ESP Outline (White)", Value = true, Callback = function(v) GH.esp.outline = v end })
+targetTab:Slider({
+    Title = "ESP Outline Limit",
+    Save = true,
+    Value = { Min = 1, Max = 31, Default = 10 },
+    Callback = function(v) GH.esp.limit = v end,
+})
 
 GH.targetView = function() return viewTarget end
 end
@@ -5217,112 +5351,6 @@ do
             end
             pcall(function() if setclipboard then setclipboard(rtOutput) end end)
             WindUI:Notify({ Title = "Rich Text Bypass", Content = "Copied.", Duration = 2 })
-        end,
-    })
-end
-
-do
-    local mouse = localPlayer:GetMouse()
-
-    local function flashEquip(name)
-        local char = localPlayer.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not hum then return false, false end
-        local tool = char:FindFirstChild(name)
-        local wasEquipped = tool ~= nil
-        if not tool then tool = localPlayer.Backpack:FindFirstChild(name) end
-        if not tool then return false, false end
-        if not wasEquipped then
-            hum:EquipTool(tool)
-            runService.RenderStepped:Wait()
-        end
-        return true, wasEquipped
-    end
-
-    local function flashUnequip(name, wasEquipped)
-        if wasEquipped then return end
-        local char = localPlayer.Character
-        local tool = char and char:FindFirstChild(name)
-        if tool then tool.Parent = localPlayer.Backpack end
-    end
-
-    local function withTool(name, fn)
-        local ok, wasEquipped = flashEquip(name)
-        if not ok then return end
-        pcall(fn)
-        flashUnequip(name, wasEquipped)
-    end
-
-    modTab:Section({ Title = "Tools Bypasser" })
-
-    local buildBypassConn
-    modTab:Toggle({
-        Title = "Build Bypass",
-        Callback = function(v)
-            if buildBypassConn then buildBypassConn:Disconnect() buildBypassConn = nil end
-            if not v then return end
-            buildBypassConn = mouse.Button1Down:Connect(function()
-                withTool("Build", function()
-                    local event = toolEvent("Build")
-                    if event then
-                        event:FireServer(workspace.Terrain, Enum.NormalId.Top, mouse.Hit.Position, "detailed")
-                    end
-                end)
-            end)
-        end,
-    })
-
-    local paintBypassConn
-    modTab:Toggle({
-        Title = "Paint Bypass",
-        Callback = function(v)
-            if paintBypassConn then paintBypassConn:Disconnect() paintBypassConn = nil end
-            if not v then return end
-            paintBypassConn = mouse.Button1Down:Connect(function()
-                withTool("Paint", function()
-                    local event = toolEvent("Paint")
-                    if event then
-                        event:FireServer(workspace.Terrain, Enum.NormalId.Top, mouse.Hit.Position,
-                            "both 🤝", Color3.fromHSV(math.random(), 1, 1), material, "")
-                    end
-                end)
-            end)
-        end,
-    })
-
-    local deleteBypassConn
-    modTab:Toggle({
-        Title = "Delete Bypass",
-        Callback = function(v)
-            if deleteBypassConn then deleteBypassConn:Disconnect() deleteBypassConn = nil end
-            if not v then return end
-            deleteBypassConn = mouse.Button1Down:Connect(function()
-                withTool("Delete", function()
-                    local event = toolEvent("Delete")
-                    local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
-                    if event and hrp then
-                        local hit = workspace:Raycast(hrp.Position, (mouse.Hit.Position - hrp.Position).Unit * deleteRange)
-                        event:FireServer(hit and hit.Instance or workspace.Terrain, hrp.Position)
-                    end
-                end)
-            end)
-        end,
-    })
-
-    local shovelBypassConn
-    modTab:Toggle({
-        Title = "Shovel Bypass",
-        Callback = function(v)
-            if shovelBypassConn then shovelBypassConn:Disconnect() shovelBypassConn = nil end
-            if not v then return end
-            shovelBypassConn = mouse.Button1Down:Connect(function()
-                withTool("Shovel", function()
-                    local event = toolEvent("Shovel")
-                    if event then
-                        event:FireServer(workspace.Terrain, Enum.NormalId.Top, mouse.Hit.Position, "dig")
-                    end
-                end)
-            end)
         end,
     })
 end
