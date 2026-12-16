@@ -698,16 +698,13 @@ local function getPlayerInventory(player)
             end
         end
     end
-    if #inventory == 0 then
-        table.insert(inventory, "No Items")
-    end
     return inventory
 end
 
 GH.stack = setmetatable({}, { __mode = "k" })
 GH.stackW = 240
 GH.stackH = 420
-GH.stackBoards = setmetatable({}, { __mode = "k" })
+GH.stackBoards = {}
 GH.stackOrder = { "esp", "prem", "tag", "inv" }
 
 function GH.stackBoard(head, name)
@@ -730,7 +727,11 @@ end
 function GH.stackRefreshRange()
     local range = GH.stackRange()
     for gui in pairs(GH.stackBoards) do
-        if gui.Parent then pcall(function() gui.MaxDistance = range end) end
+        if gui.Parent then
+            pcall(function() gui.MaxDistance = range end)
+        else
+            GH.stackBoards[gui] = nil
+        end
     end
 end
 
@@ -752,7 +753,7 @@ function GH.bubbleFreecam(on)
     end
 end
 
-GH.overhead = { on = false, gen = 0, boards = setmetatable({}, { __mode = "k" }), humans = setmetatable({}, { __mode = "k" }) }
+GH.overhead = { on = false, gen = 0, boards = {}, humans = {} }
 GH.overheadOurs = { GongESP = true, InventoryDisplay = true, GongHubTag = true, GongHubPremiumTag = true }
 
 function GH.overheadScan()
@@ -922,6 +923,7 @@ local function updateInvGui(player)
     if textLabel then
         local lines = GH.invLines(getPlayerInventory(player))
         local text = table.concat(lines, "\n")
+        billboard.Enabled = #lines > 0
         if textLabel.Text ~= text then textLabel.Text = text end
         GH.stackSet(player, "inv", textLabel, #lines * 14)
     end
@@ -1303,7 +1305,7 @@ function GH.makeUI(Library)
     function UI:SetDevIds(ids) UI.devIds = ids or {} refreshAccess() end
     function UI:SetPremiumIds(ids) UI.premIds = ids or {} refreshAccess() end
     function UI:CaptureTransparency()
-        UI.transMap = UI.transMap or setmetatable({}, { __mode = "k" })
+        UI.transMap = UI.transMap or {}
         local gui = Library.ScreenGui
         if not gui then return end
         for _, d in ipairs(gui:GetDescendants()) do
@@ -2105,7 +2107,7 @@ home:Toggle({
 })
 home:Button({
     Title = "Disable Delete Sound",
-    Desc = "Bypasses AgarWare detection. Removes your block place and delete sound. Needs the Delete tool.",
+    Desc = "Maybe bypasses some grief detect idk. You need the Delete tool for this to work.",
     Callback = function() GH.deleteSound(false) end,
 })
 home:Section({ Title = "Tools" })
@@ -3183,7 +3185,7 @@ local stashIndex = 1
 stashTab:Section({ Title = "Note" })
 stashTab:Paragraph({
     Title = " ",
-    Desc = "Requires Enlighten. Client-side platform. Turn on Auto Grab from Mod & Mgmt recommended.",
+    Desc = "Need Enlighten. Only you can see the platform. Auto Grab is also recommended.",
 })
 
 stashTab:Section({ Title = "Stash System" })
@@ -3810,7 +3812,7 @@ function GH.antiBreakerSet(v)
     GH.breakerBind(localPlayer.Character)
 end
 
-GH.toxic = { on = false, saved = setmetatable({}, { __mode = "k" }), conns = {}, names = {} }
+GH.toxic = { on = false, saved = {}, conns = {}, names = {} }
 
 function GH.toxicRegister(p)
     GH.toxic.names[p.Name] = true
@@ -3822,10 +3824,11 @@ function GH.toxicIsModel(obj)
     return obj:FindFirstChildOfClass("Humanoid") ~= nil and obj:FindFirstChild("HumanoidRootPart") ~= nil
 end
 
-function GH.toxicIsFolder(folder)
-    if not folder:IsA("Folder") then return false end
-    if GH.toxic.names[folder.Name] or players:FindFirstChild(folder.Name) then return true end
-    return #folder:GetChildren() > 0
+function GH.toxicZone(obj)
+    local bricks = workspace:FindFirstChild("Bricks")
+    if bricks and obj:IsDescendantOf(bricks) then return true end
+    local clones = workspace:FindFirstChild("Clones")
+    return clones ~= nil and obj:IsDescendantOf(clones)
 end
 
 function GH.toxicPart(part)
@@ -3846,14 +3849,10 @@ end
 
 function GH.toxicHandle(obj)
     if obj == localPlayer.Character then return end
-    if GH.toxicIsModel(obj) then
+    if obj:IsA("Folder") and (obj.Name == "Bricks" or obj.Name == "Clones") then
         GH.toxicDisable(obj)
-    elseif obj:IsA("Folder") then
-        if obj.Name == "Bricks" or obj.Name == "Clones" then
-            for _, child in ipairs(obj:GetChildren()) do
-                if GH.toxicIsFolder(child) then GH.toxicDisable(child) end
-            end
-        end
+    elseif GH.toxicIsModel(obj) then
+        GH.toxicDisable(obj)
     elseif obj:IsA("BasePart") and obj.Name == "Ocean" then
         GH.toxicDisable(obj)
     end
@@ -3889,56 +3888,47 @@ function GH.toxicSet(v)
         if not t.on or not obj:IsA("BasePart") then return end
         local parent = obj.Parent
         if not parent then return end
-        local grand = parent.Parent
-        if not (obj.Name == "Ocean" or parent:IsA("Model")
-            or (grand and (grand.Name == "Bricks" or grand.Name == "Clones"))) then
-            return
-        end
+        if not (obj.Name == "Ocean" or parent:IsA("Model") or GH.toxicZone(obj)) then return end
         task.defer(function()
             if not t.on or not obj.Parent then return end
             local p = obj.Parent
-            local g = p.Parent
-            if p:IsA("Model") and p ~= localPlayer.Character and GH.toxicIsModel(p) then
+            if obj.Name == "Ocean" or GH.toxicZone(obj) then
                 GH.toxicPart(obj)
-            elseif g and (g.Name == "Bricks" or g.Name == "Clones") and GH.toxicIsFolder(p) then
-                GH.toxicPart(obj)
-            elseif obj.Name == "Ocean" then
+            elseif p:IsA("Model") and p ~= localPlayer.Character and GH.toxicIsModel(p) then
                 GH.toxicPart(obj)
             end
         end)
     end))
 end
 
-GH.morph = { on = false, mode = "Manual (Notify)", snap = nil, conns = {}, charConn = nil, lastAct = 0 }
+GH.morph = { on = false, mode = "Manual (Notify)", snap = nil, conns = {}, charConn = nil, lastAct = 0, gen = 0 }
 
 function GH.morphSnapshot(char)
     return {
-        name = char.Name,
-        display = char:GetAttribute("DisplayName"),
         hum = char:FindFirstChildOfClass("Humanoid"),
         root = char:FindFirstChild("HumanoidRootPart"),
     }
 end
 
-function GH.morphAllowed(value)
-    return value == nil or value == localPlayer.Name or value == localPlayer.DisplayName or GH.morphOk[value] == true
-end
-
-function GH.morphTrigger(reason)
-    local m = GH.morph
-    local char = localPlayer.Character
-    if char then m.snap = GH.morphSnapshot(char) end
-    if os.clock() - m.lastAct < 5 then return end
-    m.lastAct = os.clock()
-    if m.mode:find("Auto") then
-        killSelf()
-        return
+function GH.morphPrompt(reason)
+    local text = "Someone morphed you (" .. reason:sub(1, 60) .. "). Reset your character?"
+    local bf = Instance.new("BindableFunction")
+    bf.OnInvoke = function(choice)
+        if choice == "Reset" then killSelf() end
     end
-    local note = WindUI:Notify({
-        Title = "Anti-Morph",
-        Content = "You got morphed (" .. reason:sub(1, 80) .. "). Tap this to reset.",
-        Duration = 10,
-    })
+    local ok = pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "Anti-Morph",
+            Text = text,
+            Duration = 15,
+            Button1 = "Reset",
+            Button2 = "Ignore",
+            Callback = bf,
+        })
+    end)
+    task.delay(20, function() pcall(function() bf:Destroy() end) end)
+    if ok then return end
+    local note = WindUI:Notify({ Title = "Anti-Morph", Content = text .. " Tap to reset.", Duration = 10 })
     if type(note) == "table" and note.Holder then
         pcall(function()
             note.Holder.InputBegan:Connect(function(input)
@@ -3949,26 +3939,43 @@ function GH.morphTrigger(reason)
     end
 end
 
+function GH.morphTrigger(reason)
+    local m = GH.morph
+    local auto = m.mode:find("Auto") ~= nil
+    if os.clock() - m.lastAct < (auto and 5 or 20) then return end
+    m.lastAct = os.clock()
+    if auto then
+        killSelf()
+    else
+        GH.morphPrompt(reason)
+    end
+end
+
 function GH.morphCheck(char)
     local m = GH.morph
-    if not m.on or not m.snap or localPlayer.Character ~= char then return end
-    local snap = m.snap
-    local reasons = {}
-    if char.Name ~= snap.name and not GH.morphAllowed(char.Name) then
-        reasons[#reasons + 1] = "Name: " .. snap.name .. " -> " .. char.Name
-    end
-    local disp = char:GetAttribute("DisplayName")
-    if disp ~= snap.display and not GH.morphAllowed(disp) then
-        reasons[#reasons + 1] = "DisplayName: " .. tostring(snap.display) .. " -> " .. tostring(disp)
-    end
+    if not m.on or localPlayer.Character ~= char then return end
     local hum = char:FindFirstChildOfClass("Humanoid")
-    local root = char:FindFirstChild("HumanoidRootPart")
-    if root ~= snap.root then reasons[#reasons + 1] = "RootPart replaced" end
-    if hum ~= snap.hum then
-        if #reasons > 0 then
-            reasons[#reasons + 1] = "Humanoid replaced"
-        else
-            snap.hum = hum
+    if not hum or hum.Health <= 0 then return end
+    local reasons = {}
+    local name = char.Name
+    local disp = char:GetAttribute("DisplayName") or name
+    if not (name == localPlayer.Name or GH.morphOk[name]) then
+        reasons[#reasons + 1] = "Name: " .. tostring(name)
+    end
+    if not (disp == localPlayer.DisplayName or disp == localPlayer.Name or GH.morphOk[disp]) then
+        reasons[#reasons + 1] = "DisplayName: " .. tostring(disp)
+    end
+    local snap = m.snap
+    if snap then
+        if char:FindFirstChild("HumanoidRootPart") ~= snap.root then
+            reasons[#reasons + 1] = "RootPart replaced"
+        end
+        if hum ~= snap.hum then
+            if #reasons > 0 then
+                reasons[#reasons + 1] = "Humanoid replaced"
+            else
+                snap.hum = hum
+            end
         end
     end
     if #reasons > 0 then GH.morphTrigger(table.concat(reasons, " | ")) end
@@ -3979,14 +3986,16 @@ function GH.morphBind(char)
     for _, c in ipairs(m.conns) do pcall(function() c:Disconnect() end) end
     table.clear(m.conns)
     m.snap = nil
+    m.gen = m.gen + 1
+    local gen = m.gen
     if not m.on or not char then return end
     char:WaitForChild("Humanoid", 5)
     char:WaitForChild("HumanoidRootPart", 5)
-    task.wait(0.5)
-    if not m.on or localPlayer.Character ~= char then return end
+    task.wait(0.3)
+    if not m.on or m.gen ~= gen or localPlayer.Character ~= char then return end
     m.snap = GH.morphSnapshot(char)
     local function later()
-        task.delay(0.15, function() GH.morphCheck(char) end)
+        task.delay(0.1, function() GH.morphCheck(char) end)
     end
     table.insert(m.conns, char:GetPropertyChangedSignal("Name"):Connect(later))
     table.insert(m.conns, char:GetAttributeChangedSignal("DisplayName"):Connect(later))
@@ -3996,11 +4005,18 @@ function GH.morphBind(char)
     table.insert(m.conns, char.ChildRemoved:Connect(function(child)
         if child:IsA("Humanoid") or child.Name == "HumanoidRootPart" then later() end
     end))
+    task.spawn(function()
+        while m.on and m.gen == gen and GH.alive and localPlayer.Character == char do
+            GH.morphCheck(char)
+            task.wait(0.25)
+        end
+    end)
 end
 
 function GH.morphSet(v)
     local m = GH.morph
     m.on = v == true
+    m.gen = m.gen + 1
     if m.charConn then m.charConn:Disconnect() m.charConn = nil end
     for _, c in ipairs(m.conns) do pcall(function() c:Disconnect() end) end
     table.clear(m.conns)
@@ -5862,7 +5878,6 @@ if premiumPremTab then
     pcall(function()
         premiumPremTab:PremToggle({
             Title = "Player Tags",
-            Desc = "Shows a Premium tag above your own head.",
             Icon = "lucide:tag",
             Value = false,
             Callback = function(v) GH.premiumTagSet(v) end,
@@ -5882,7 +5897,6 @@ if devDevTab then
     pcall(function()
         devDevTab:Button({
             Title = "Close Panel",
-            Desc = "Destroys the GongHub GUI.",
             Callback = function()
                 pcall(function() hub:Destroy() end)
             end,
@@ -5895,7 +5909,6 @@ if devDevTab then
     pcall(function()
         devDevTab:Toggle({
             Title = "Owner Tag",
-            Desc = "Shows the floating owner tag above your head.",
             Value = true,
             Callback = function(v)
                 if v then GH.tagStart() else GH.tagStop() end
