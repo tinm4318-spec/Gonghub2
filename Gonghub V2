@@ -1380,7 +1380,7 @@ function GH.makeUI(Library)
         local hub = {}        local hub = {}
         function hub:Tag(c)
             if c and c.Title and win and win.SetFooter then
-                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. " " .. c.Title) or c.Title
+                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. "  " .. c.Title) or c.Title
                 pcall(function() win:SetFooter(text) end)
             end
         end
@@ -2796,7 +2796,7 @@ do
     titleBar.Size = UDim2.new(1, 0, 0, 32)
     titleBar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
     titleBar.BorderSizePixel = 0
-    titleBar.Text = " Rotation Tool"
+    titleBar.Text = "   Rotation Tool"
     titleBar.TextXAlignment = Enum.TextXAlignment.Left
     titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
     titleBar.Font = Enum.Font.GothamBold
@@ -3901,48 +3901,195 @@ function GH.toxicSet(v)
     end))
 end
 
-GH.morph = { on = false, mode = "Manual (Notify)", snap = nil, conns = {}, charConn = nil, lastAct = 0, gen = 0 }
+GH.toast = { gui = nil }
+
+function GH.toastClose()
+    local t = GH.toast
+    if t.gui then
+        pcall(function() t.gui:Destroy() end)
+        t.gui = nil
+    end
+end
+
+function GH.toastShow(title, text, yesText, noText, onYes, duration)
+    GH.toastClose()
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "GongHubToast"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 1000
+    gui.IgnoreGuiInset = true
+    local okParent = pcall(function()
+        gui.Parent = (type(gethui) == "function" and gethui()) or coreGui
+    end)
+    if not okParent or not gui.Parent then
+        gui.Parent = localPlayer:WaitForChild("PlayerGui")
+    end
+    GH.toast.gui = gui
+
+    local camera = workspace.CurrentCamera
+    local viewX = camera and camera.ViewportSize.X or 400
+    local width = math.min(330, viewX - 24)
+    local half = math.floor((width - 32) / 2)
+
+    local card = Instance.new("Frame")
+    card.AnchorPoint = Vector2.new(0.5, 0)
+    card.Position = UDim2.new(0.5, 0, 0, 56)
+    card.Size = UDim2.fromOffset(width, 124)
+    card.BackgroundColor3 = Color3.fromRGB(35, 37, 39)
+    card.BorderSizePixel = 0
+    card.Parent = gui
+    Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
+    local stroke = Instance.new("UIStroke", card)
+    stroke.Color = Color3.fromRGB(70, 72, 76)
+    stroke.Thickness = 1
+
+    local icon = Instance.new("TextLabel")
+    icon.Position = UDim2.fromOffset(12, 12)
+    icon.Size = UDim2.fromOffset(44, 44)
+    icon.BackgroundColor3 = Color3.fromRGB(60, 62, 66)
+    icon.BorderSizePixel = 0
+    icon.Font = Enum.Font.GothamBold
+    icon.Text = "!"
+    icon.TextColor3 = Color3.new(1, 1, 1)
+    icon.TextSize = 24
+    icon.Parent = card
+    Instance.new("UICorner", icon).CornerRadius = UDim.new(1, 0)
+
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Position = UDim2.fromOffset(66, 10)
+    titleLabel.Size = UDim2.fromOffset(width - 78, 20)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Font = Enum.Font.GothamBold
+    titleLabel.Text = title
+    titleLabel.TextColor3 = Color3.new(1, 1, 1)
+    titleLabel.TextSize = 15
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+    titleLabel.Parent = card
+
+    local body = Instance.new("TextLabel")
+    body.Position = UDim2.fromOffset(66, 30)
+    body.Size = UDim2.fromOffset(width - 78, 36)
+    body.BackgroundTransparency = 1
+    body.Font = Enum.Font.Gotham
+    body.Text = text
+    body.TextColor3 = Color3.fromRGB(190, 192, 196)
+    body.TextSize = 13
+    body.TextWrapped = true
+    body.TextXAlignment = Enum.TextXAlignment.Left
+    body.TextYAlignment = Enum.TextYAlignment.Top
+    body.Parent = card
+
+    local function makeButton(label, x, bg, fg, callback)
+        local b = Instance.new("TextButton")
+        b.Position = UDim2.fromOffset(x, 76)
+        b.Size = UDim2.fromOffset(half, 38)
+        b.BackgroundColor3 = bg
+        b.BorderSizePixel = 0
+        b.AutoButtonColor = true
+        b.Font = Enum.Font.GothamBold
+        b.Text = label
+        b.TextColor3 = fg
+        b.TextSize = 14
+        b.Parent = card
+        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+        b.Activated:Connect(function()
+            if GH.toast.gui == gui then GH.toastClose() end
+            if callback then callback() end
+        end)
+    end
+    makeButton(yesText, 16, Color3.fromRGB(255, 255, 255), Color3.fromRGB(35, 37, 39), onYes)
+    makeButton(noText, width - 16 - half, Color3.fromRGB(60, 62, 66), Color3.new(1, 1, 1), nil)
+
+    task.delay(duration or 15, function()
+        if GH.toast.gui == gui then GH.toastClose() end
+    end)
+end
+
+GH.morph = { on = false, mode = "Manual (Notify)", snap = nil, conns = {}, charConn = nil, lastAct = 0, gen = 0, pendingSwap = false }
+
+function GH.morphIgnored(child)
+    return child.Name == "ForceField" or child:IsA("ForceField") or child:IsA("Tool")
+end
 
 function GH.morphSnapshot(char)
-    return {
+    local snap = {
+        name = char.Name,
+        display = char:GetAttribute("DisplayName"),
+        children = {},
         hum = char:FindFirstChildOfClass("Humanoid"),
         root = char:FindFirstChild("HumanoidRootPart"),
     }
+    for _, child in ipairs(char:GetChildren()) do
+        if not GH.morphIgnored(child) then
+            snap.children[#snap.children + 1] = child.Name .. ":" .. child.ClassName
+        end
+    end
+    table.sort(snap.children)
+    return snap
+end
+
+function GH.morphDiff(char, snap)
+    local diffs = {}
+    local name = char.Name
+    if name ~= snap.name and not (name == localPlayer.Name or GH.morphOk[name]) then
+        diffs[#diffs + 1] = "Name: " .. snap.name .. " -> " .. name
+    end
+    local disp = char:GetAttribute("DisplayName")
+    if disp ~= snap.display and not (disp == nil or disp == localPlayer.DisplayName
+        or disp == localPlayer.Name or GH.morphOk[disp]) then
+        diffs[#diffs + 1] = "DisplayName: " .. tostring(snap.display) .. " -> " .. tostring(disp)
+    end
+    if not (name == localPlayer.Name or GH.morphOk[name]) and name == snap.name and GH.morph.absSeen ~= name then
+        diffs[#diffs + 1] = "Name: " .. name
+    end
+    local current = {}
+    for _, child in ipairs(char:GetChildren()) do
+        if not GH.morphIgnored(child) then
+            current[child.Name .. ":" .. child.ClassName] = true
+        end
+    end
+    local known = {}
+    for _, key in ipairs(snap.children) do known[key] = true end
+    local removed, added = {}, {}
+    for _, key in ipairs(snap.children) do
+        if not current[key] then removed[#removed + 1] = key end
+    end
+    for key in pairs(current) do
+        if not known[key] then added[#added + 1] = key end
+    end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local humSwapped = hum ~= snap.hum
+    local rootSwapped = root ~= snap.root
+    local onlyHum = humSwapped and not rootSwapped and #diffs == 0 and #removed <= 1 and #added <= 1
+    if humSwapped then
+        if onlyHum then
+            snap.hum = hum
+            return {}
+        end
+        diffs[#diffs + 1] = "Humanoid replaced"
+    end
+    if rootSwapped then diffs[#diffs + 1] = "RootPart replaced" end
+    for _, key in ipairs(removed) do diffs[#diffs + 1] = "Removed: " .. key end
+    for _, key in ipairs(added) do diffs[#diffs + 1] = "Added: " .. key end
+    return diffs
 end
 
 function GH.morphPrompt(reason)
-    local text = "Someone morphed you (" .. reason:sub(1, 60) .. "). Reset your character?"
-    local bf = Instance.new("BindableFunction")
-    bf.OnInvoke = function(choice)
-        if choice == "Reset" then killSelf() end
-    end
-    local ok = pcall(function()
-        game:GetService("StarterGui"):SetCore("SendNotification", {
-            Title = "Anti-Morph",
-            Text = text,
-            Duration = 15,
-            Button1 = "Reset",
-            Button2 = "Ignore",
-            Callback = bf,
-        })
-    end)
-    task.delay(20, function() pcall(function() bf:Destroy() end) end)
-    if ok then return end
-    local note = WindUI:Notify({ Title = "Anti-Morph", Content = text .. " Tap to reset.", Duration = 10 })
-    if type(note) == "table" and note.Holder then
-        pcall(function()
-            note.Holder.InputBegan:Connect(function(input)
-                local t = input.UserInputType
-                if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then killSelf() end
-            end)
-        end)
-    end
+    GH.toastShow("Anti-Morph", "Someone morphed you. Reset your character?\n" .. reason:sub(1, 50), "Reset", "Ignore", function()
+        killSelf()
+    end, 15)
 end
 
 function GH.morphTrigger(reason)
     local m = GH.morph
     local auto = m.mode:find("Auto") ~= nil
-    if os.clock() - m.lastAct < (auto and 5 or 20) then return end
+    local char = localPlayer.Character
+    if char then
+        m.snap = GH.morphSnapshot(char)
+        m.absSeen = char.Name
+    end
+    if os.clock() - m.lastAct < (auto and 3 or 20) then return end
     m.lastAct = os.clock()
     if auto then
         killSelf()
@@ -3953,32 +4100,11 @@ end
 
 function GH.morphCheck(char)
     local m = GH.morph
-    if not m.on or localPlayer.Character ~= char then return end
+    if not m.on or not m.snap or localPlayer.Character ~= char then return end
     local hum = char:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return end
-    local reasons = {}
-    local name = char.Name
-    local disp = char:GetAttribute("DisplayName") or name
-    if not (name == localPlayer.Name or GH.morphOk[name]) then
-        reasons[#reasons + 1] = "Name: " .. tostring(name)
-    end
-    if not (disp == localPlayer.DisplayName or disp == localPlayer.Name or GH.morphOk[disp]) then
-        reasons[#reasons + 1] = "DisplayName: " .. tostring(disp)
-    end
-    local snap = m.snap
-    if snap then
-        if char:FindFirstChild("HumanoidRootPart") ~= snap.root then
-            reasons[#reasons + 1] = "RootPart replaced"
-        end
-        if hum ~= snap.hum then
-            if #reasons > 0 then
-                reasons[#reasons + 1] = "Humanoid replaced"
-            else
-                snap.hum = hum
-            end
-        end
-    end
-    if #reasons > 0 then GH.morphTrigger(table.concat(reasons, " | ")) end
+    local diffs = GH.morphDiff(char, m.snap)
+    if #diffs > 0 then GH.morphTrigger(table.concat(diffs, " | ")) end
 end
 
 function GH.morphBind(char)
@@ -3986,25 +4112,23 @@ function GH.morphBind(char)
     for _, c in ipairs(m.conns) do pcall(function() c:Disconnect() end) end
     table.clear(m.conns)
     m.snap = nil
+    m.absSeen = nil
     m.gen = m.gen + 1
     local gen = m.gen
     if not m.on or not char then return end
     char:WaitForChild("Humanoid", 5)
     char:WaitForChild("HumanoidRootPart", 5)
-    task.wait(0.3)
+    task.wait(1)
     if not m.on or m.gen ~= gen or localPlayer.Character ~= char then return end
     m.snap = GH.morphSnapshot(char)
-    local function later()
+    local function later(child)
+        if child and GH.morphIgnored(child) then return end
         task.delay(0.1, function() GH.morphCheck(char) end)
     end
-    table.insert(m.conns, char:GetPropertyChangedSignal("Name"):Connect(later))
-    table.insert(m.conns, char:GetAttributeChangedSignal("DisplayName"):Connect(later))
-    table.insert(m.conns, char.ChildAdded:Connect(function(child)
-        if child:IsA("Humanoid") or child.Name == "HumanoidRootPart" then later() end
-    end))
-    table.insert(m.conns, char.ChildRemoved:Connect(function(child)
-        if child:IsA("Humanoid") or child.Name == "HumanoidRootPart" then later() end
-    end))
+    table.insert(m.conns, char:GetPropertyChangedSignal("Name"):Connect(function() later() end))
+    table.insert(m.conns, char:GetAttributeChangedSignal("DisplayName"):Connect(function() later() end))
+    table.insert(m.conns, char.ChildAdded:Connect(later))
+    table.insert(m.conns, char.ChildRemoved:Connect(later))
     task.spawn(function()
         while m.on and m.gen == gen and GH.alive and localPlayer.Character == char do
             GH.morphCheck(char)
@@ -4021,7 +4145,10 @@ function GH.morphSet(v)
     for _, c in ipairs(m.conns) do pcall(function() c:Disconnect() end) end
     table.clear(m.conns)
     m.snap = nil
-    if not m.on then return end
+    if not m.on then
+        GH.toastClose()
+        return
+    end
     m.charConn = localPlayer.CharacterAdded:Connect(function(c) task.spawn(GH.morphBind, c) end)
     task.spawn(GH.morphBind, localPlayer.Character)
 end
@@ -5750,6 +5877,7 @@ function GH.shutdown()
     if antiMaptide then pcall(disableAntiMaptide) end
     pcall(GH.toxicSet, false)
     pcall(GH.morphSet, false)
+    pcall(GH.toastClose)
     pcall(GH.overheadSet, false)
     if godMode then task.spawn(function() pcall(disableGodMode) end) end
     if antiFlingConnection then
