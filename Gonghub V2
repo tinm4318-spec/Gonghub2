@@ -720,7 +720,9 @@ function GH.stackBoard(head, name)
 end
 
 function GH.stackRange()
-    if GH.freecam and GH.freecam.active then return 160 end
+    if GH.freecam and GH.freecam.active then
+        return GH.freecam.hideOverhead and 0.01 or 160
+    end
     return math.huge
 end
 
@@ -756,23 +758,48 @@ end
 GH.overhead = { on = false, gen = 0, boards = {}, humans = {} }
 GH.overheadOurs = { GongESP = true, InventoryDisplay = true, GongHubTag = true, GongHubPremiumTag = true }
 
+function GH.overheadHide(d)
+    local o = GH.overhead
+    if d:IsA("BillboardGui") and not GH.overheadOurs[d.Name] and o.boards[d] == nil then
+        o.boards[d] = d.Enabled
+        d.Enabled = false
+    end
+end
+
 function GH.overheadScan()
     local o = GH.overhead
     for _, plr in ipairs(players:GetPlayers()) do
         local char = plr.Character
         if char then
             local hum = char:FindFirstChildOfClass("Humanoid")
-            if hum and plr ~= localPlayer and o.humans[hum] == nil then
+            if hum and o.humans[hum] == nil then
                 o.humans[hum] = hum.DisplayDistanceType
                 pcall(function() hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end)
             end
-            for _, d in ipairs(char:GetDescendants()) do
-                if d:IsA("BillboardGui") and not GH.overheadOurs[d.Name] and o.boards[d] == nil then
-                    o.boards[d] = d.Enabled
-                    d.Enabled = false
-                end
+            for _, d in ipairs(char:GetDescendants()) do GH.overheadHide(d) end
+        end
+    end
+    local pg = localPlayer:FindFirstChildOfClass("PlayerGui")
+    if pg then
+        for _, g in ipairs(pg:GetChildren()) do
+            local n = g.Name:lower()
+            if g:IsA("BillboardGui") then
+                GH.overheadHide(g)
+            elseif n:find("bubble") or n:find("chat") or n:find("tag") or n:find("name") then
+                for _, d in ipairs(g:GetDescendants()) do GH.overheadHide(d) end
             end
         end
+    end
+    for _, g in ipairs(coreGui:GetChildren()) do
+        local n = g.Name:lower()
+        if g:IsA("BillboardGui") then
+            GH.overheadHide(g)
+        elseif n:find("bubble") or n:find("chat") or n:find("billboard") then
+            for _, d in ipairs(g:GetDescendants()) do GH.overheadHide(d) end
+        end
+    end
+    for _, d in ipairs(workspace:GetChildren()) do
+        if d:IsA("BillboardGui") then GH.overheadHide(d) end
     end
 end
 
@@ -1380,7 +1407,7 @@ function GH.makeUI(Library)
         local hub = {}        local hub = {}
         function hub:Tag(c)
             if c and c.Title and win and win.SetFooter then
-                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. "  " .. c.Title) or c.Title
+                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. " " .. c.Title) or c.Title
                 pcall(function() win:SetFooter(text) end)
             end
         end
@@ -1676,12 +1703,14 @@ print("window reached")
 -- About
 local about = hub:Tab({ Title = "About", Icon = "badge-question-mark", Locked = false, Border = true })
 about:Paragraph({
-    Title = "Information",
-    Desc = "Press K to show or hide the window.",
+    Title = " ",
+    Desc = "press k to show or hide the window.",
 })
-about:Paragraph({
-    Title = "Credits",
-    Desc = "Owner: gong/gongy\nHelper: MadeInHeaven\nHonorable shoutout: qilex and mental cuz i used some part from them",
+
+local creditsTab = hub:Tab({ Title = "Credits", Icon = "lucide:heart", Locked = false, Border = true })
+creditsTab:Paragraph({
+    Title = " ",
+    Desc = "owner: gong/gongy\nhonorable shoutout: qilex and mental cuz i used some part from them\narcane (dantdm_gamerss) for the clone checker(tuff)",
 })
 
 hub:Tab({ Title = "────────────", Icon = "", Locked = true, Border = false })
@@ -2107,7 +2136,7 @@ home:Toggle({
 })
 home:Button({
     Title = "Disable Delete Sound",
-    Desc = "Maybe bypasses some grief detect idk. You need the Delete tool for this to work.",
+    Desc = "maybe bypasses some grief detect idk. you need the delete tool for this to work.",
     Callback = function() GH.deleteSound(false) end,
 })
 home:Section({ Title = "Tools" })
@@ -2416,7 +2445,6 @@ hopTab:Button({
 hopTab:Section({ Title = "Auto Execute" })
 hopTab:Toggle({
     Title = "Auto Execute on Hop",
-    Desc = "Re-runs the default loader after every teleport",
     Value = autoExecute,
     Callback = function(v)
         autoExecute = v
@@ -2796,7 +2824,7 @@ do
     titleBar.Size = UDim2.new(1, 0, 0, 32)
     titleBar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
     titleBar.BorderSizePixel = 0
-    titleBar.Text = "   Rotation Tool"
+    titleBar.Text = " Rotation Tool"
     titleBar.TextXAlignment = Enum.TextXAlignment.Left
     titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
     titleBar.Font = Enum.Font.GothamBold
@@ -3185,7 +3213,7 @@ local stashIndex = 1
 stashTab:Section({ Title = "Note" })
 stashTab:Paragraph({
     Title = " ",
-    Desc = "Need Enlighten. Only you can see the platform. Auto Grab is also recommended.",
+    Desc = "need enlighten. only you can see the platform. auto grab is also recommended. turn off anti toxic when picking the bucket cuz idk how to fix this issue",
 })
 
 stashTab:Section({ Title = "Stash System" })
@@ -4007,8 +4035,21 @@ end
 
 GH.morph = { on = false, mode = "Manual (Notify)", snap = nil, conns = {}, charConn = nil, lastAct = 0, gen = 0, pendingSwap = false }
 
+GH.morphIgnoreNames = {
+    ["ForceField"] = true,
+    ["Jail"] = true,
+    ["Hielo"] = true,
+    ["Trail"] = true,
+    ["Attached Bolt"] = true,
+    ["Bolt"] = true,
+    ["Highlight"] = true,
+    ["Explosion"] = true,
+}
+
 function GH.morphIgnored(child)
-    return child.Name == "ForceField" or child:IsA("ForceField") or child:IsA("Tool")
+    return GH.morphIgnoreNames[child.Name] == true
+        or child:IsA("ForceField") or child:IsA("Tool") or child:IsA("Highlight")
+        or child:IsA("Explosion") or child:IsA("Trail")
 end
 
 function GH.morphSnapshot(char)
@@ -4153,6 +4194,66 @@ function GH.morphSet(v)
     task.spawn(GH.morphBind, localPlayer.Character)
 end
 
+GH.noclip = { on = false, conns = {}, parts = {}, charConn = nil }
+
+function GH.noclipIs(group)
+    return type(group) == "string" and group:lower() == "noclip"
+end
+
+function GH.noclipRevert(part)
+    if GH.noclipIs(part.CollisionGroup) then
+        pcall(function() part.CollisionGroup = "Default" end)
+    end
+end
+
+function GH.noclipWatch(part)
+    local n = GH.noclip
+    if not part:IsA("BasePart") or n.parts[part] then return end
+    n.parts[part] = part:GetPropertyChangedSignal("CollisionGroup"):Connect(function()
+        if n.on then GH.noclipRevert(part) end
+    end)
+    GH.noclipRevert(part)
+end
+
+function GH.noclipClear()
+    local n = GH.noclip
+    for _, c in ipairs(n.conns) do pcall(function() c:Disconnect() end) end
+    table.clear(n.conns)
+    for _, c in pairs(n.parts) do pcall(function() c:Disconnect() end) end
+    table.clear(n.parts)
+end
+
+function GH.noclipAttach(char)
+    GH.noclipClear()
+    local n = GH.noclip
+    if not n.on or not char then return end
+    for _, d in ipairs(char:GetDescendants()) do GH.noclipWatch(d) end
+    table.insert(n.conns, char.DescendantAdded:Connect(function(d)
+        if n.on then GH.noclipWatch(d) end
+    end))
+end
+
+function GH.noclipSet(v)
+    local n = GH.noclip
+    n.on = v == true
+    if n.charConn then n.charConn:Disconnect() n.charConn = nil end
+    GH.noclipClear()
+    if not n.on then
+        local char = localPlayer.Character
+        if char then
+            for _, d in ipairs(char:GetDescendants()) do
+                if d:IsA("BasePart") then GH.noclipRevert(d) end
+            end
+        end
+        return
+    end
+    n.charConn = localPlayer.CharacterAdded:Connect(function(c)
+        task.wait(0.3)
+        GH.noclipAttach(c)
+    end)
+    GH.noclipAttach(localPlayer.Character)
+end
+
 local antis = hub:Tab({ Title = "Antis", Icon = "lucide:shield-x" })
 
 -- Antis UI
@@ -4195,6 +4296,7 @@ antis:Dropdown({
     Callback = function(v) GH.morph.mode = typeof(v) == "table" and v[1] or v end,
 })
 antis:Toggle({ Title = "Anti-Toxic", Callback = function(v) GH.toxicSet(v) end })
+antis:Toggle({ Title = "Anti-Noclip", Callback = function(v) GH.noclipSet(v) end })
 antis:Toggle({ Title = "Anti-Glitch", Callback = function(v) antiGlitch = v end })
 
 local antiFlingConnection = nil
@@ -4543,7 +4645,7 @@ antis:Button({
 })
 antis:Dropdown({
     Title = "Spray Mode",
-    Desc = "Normal: keep 1 per target, delete the rest. Radius: keep 1 within your radius, delete the rest.",
+    Desc = "both mode leave one target :)",
     Values = { "Normal", "Radius" },
     Value = "Normal",
     Callback = function(v)
@@ -4553,7 +4655,6 @@ antis:Dropdown({
 })
 antis:Dropdown({
     Title = "Delete Target",
-    Desc = "Spray: removes only the spray texture. Brick: removes the whole block the spray is on.",
     Values = { "Spray", "Brick" },
     Value = "Spray",
     Callback = function(v)
@@ -5211,11 +5312,14 @@ targetTab:Button({
     end,
 })
 targetTab:Toggle({
-    Title = "Hide Game Overhead UI (Freecam)",
+    Title = "Hide Head UI (Freecam)",
     Value = true,
     Callback = function(v)
         GH.freecam.hideOverhead = v
-        if GH.freecam.active then GH.overheadSet(true) end
+        if GH.freecam.active then
+            GH.overheadSet(true)
+            GH.stackRefreshRange()
+        end
     end,
 })
 targetTab:Slider({
@@ -5357,7 +5461,7 @@ end
 do
 local cloneTab = hub:Tab({ Title = "Clone Checker", Icon = "users" })
 cloneTab:Section({ Title = "Clones" })
-cloneTab:Paragraph({ Title = " ", Desc = "Only detects Bucket and Enlighten (Arkenstone). Credits to Arcane." })
+cloneTab:Paragraph({ Title = " ", Desc = "only detects bucket and enlighten (arkenstone). credits to arcane (yes very cool person)" })
 local cloneStatus = cloneTab:Paragraph({ Title = "Status", Desc = "idle" })
 
 local cloneRowCache = {}
@@ -5541,10 +5645,10 @@ local function renderCloneList()
 
     for _, data in ipairs(found) do
         local owner = cloneOwnerLabel(data.model) or data.model.Name
-        local holding = data.hasArken and "Arkenstone" or "Bucket"
+        local holding = data.hasArken and "arkenstone" or "bucket"
         local btn = cloneTab:Button({
             Title = "Clone(" .. owner .. ")",
-            Desc = "Holding: " .. holding,
+            Desc = "holding: " .. holding,
             Callback = function()
                 local root = cloneFindRoot(data.model)
                 local char = localPlayer.Character
@@ -5598,7 +5702,6 @@ local modTab = hub:Tab({ Title = "Mod & Mgmt", Icon = "lucide:shield" })
 modTab:Section({ Title = "Chat" })
 modTab:Toggle({
     Title = "Spy Chat",
-    Desc = "Reveals hidden/muted and colors names",
     Value = true,
     Callback = function(v) spyChat = v end,
 })
@@ -5877,6 +5980,7 @@ function GH.shutdown()
     if antiMaptide then pcall(disableAntiMaptide) end
     pcall(GH.toxicSet, false)
     pcall(GH.morphSet, false)
+    pcall(GH.noclipSet, false)
     pcall(GH.toastClose)
     pcall(GH.overheadSet, false)
     if godMode then task.spawn(function() pcall(disableGodMode) end) end
