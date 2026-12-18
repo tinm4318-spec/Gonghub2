@@ -831,6 +831,19 @@ end
 
 
 function GH.invLines(items)
+    local order, tally = {}, {}
+    for _, name in ipairs(items) do
+        if tally[name] then
+            tally[name] = tally[name] + 1
+        else
+            tally[name] = 1
+            order[#order + 1] = name
+        end
+    end
+    items = {}
+    for _, name in ipairs(order) do
+        items[#items + 1] = tally[name] > 1 and (name .. "(" .. tally[name] .. ")") or name
+    end
     local lines, counts = {}, {}
     local cur, n = "", 0
     for _, name in ipairs(items) do
@@ -1701,16 +1714,16 @@ WindUI:Notify({ Title = "GongHub", Content = "Loaded. Press K to toggle.", Durat
 print("window reached")
 
 -- About
-local about = hub:Tab({ Title = "About", Icon = "badge-question-mark", Locked = false, Border = true })
+local about = hub:Tab({ Title = "About", Icon = "", Locked = false, Border = true })
+about:Section({ Title = "about" })
 about:Paragraph({
     Title = " ",
     Desc = "press k to show or hide the window.",
 })
-
-local creditsTab = hub:Tab({ Title = "Credits", Icon = "lucide:heart", Locked = false, Border = true })
-creditsTab:Paragraph({
+about:Section({ Title = "credits" })
+about:Paragraph({
     Title = " ",
-    Desc = "owner: gong/gongy\nhonorable shoutout: qilex and mental cuz i used some part from them\narcane (dantdm_gamerss) for the clone checker(tuff)",
+    Desc = "owner: gong/gongy\nhonorable shoutout: qilex and mental cuz i used some part from them\narcane (Dant) for the clone checker(tuff)",
 })
 
 hub:Tab({ Title = "────────────", Icon = "", Locked = true, Border = false })
@@ -2373,6 +2386,140 @@ home:Button({
         end
     end,
 })
+
+local boomSkip = { Bricks = true, PlacedBlocks = true, Terrain = true, Camera = true }
+local boomList = { map = {}, selected = nil, signature = "", auto = true, gen = 0, dropdown = nil }
+
+local function isBoomboxTool(tool)
+    return BOOMBOX_NAMES[tool.Name] == true or tool.Name:lower():find("boombox", 1, true) ~= nil
+end
+
+local function boomScan(parent, depth, out)
+    for _, child in ipairs(parent:GetChildren()) do
+        if not boomSkip[child.Name] then
+            if child:IsA("Tool") then
+                if isBoomboxTool(child) then out[#out + 1] = child end
+            elseif depth > 0 and (child:IsA("Model") or child:IsA("Folder")) then
+                boomScan(child, depth - 1, out)
+            end
+        end
+    end
+end
+
+local function boomOwner(tool)
+    local p = tool.Parent
+    while p and p ~= workspace do
+        if p:IsA("Model") then
+            local hum = p:FindFirstChildOfClass("Humanoid")
+            if hum then
+                local plr = players:GetPlayerFromCharacter(p)
+                if plr then return plr.DisplayName end
+                local name = hum.DisplayName
+                if not name or name == "" or name == "Humanoid" then name = p.Name end
+                return "clone: " .. name
+            end
+        end
+        p = p.Parent
+    end
+    return "dropped"
+end
+
+local function boomRefresh()
+    local found = {}
+    boomScan(workspace, 4, found)
+    local map, labels, seen = {}, {}, {}
+    for _, tool in ipairs(found) do
+        local handle = tool:FindFirstChild("Handle")
+        local sound = handle and handle:FindFirstChild("Sound")
+        if sound and sound:IsA("Sound") and sound.Playing and sound.SoundId ~= "" then
+            local id = sound.SoundId:match("%d+")
+            if id then
+                local label = id .. " | " .. boomOwner(tool)
+                local n = (seen[label] or 0) + 1
+                seen[label] = n
+                if n > 1 then label = label .. " #" .. n end
+                map[label] = { id = id, handle = handle }
+                labels[#labels + 1] = label
+            end
+        end
+    end
+    boomList.map = map
+    if boomList.selected and not map[boomList.selected] then boomList.selected = nil end
+    local signature = table.concat(labels, "\n")
+    if signature ~= boomList.signature then
+        boomList.signature = signature
+        if boomList.dropdown then
+            pcall(function() boomList.dropdown:Refresh(#labels > 0 and labels or { "none playing" }) end)
+        end
+    end
+end
+
+local function boomAutoSet(v)
+    boomList.auto = v
+    boomList.gen = boomList.gen + 1
+    if not v then return end
+    local gen = boomList.gen
+    task.spawn(function()
+        while boomList.auto and boomList.gen == gen and GH.alive do
+            pcall(boomRefresh)
+            task.wait(3)
+        end
+    end)
+end
+
+local function boomSelected()
+    local entry = boomList.selected and boomList.map[boomList.selected]
+    if not entry then
+        WindUI:Notify({ Title = "Boombox", Content = "Select a song first.", Duration = 2 })
+        return nil
+    end
+    return entry
+end
+
+home:Section({ Title = "Server Music IDs" })
+boomList.dropdown = home:Dropdown({
+    Title = "Playing Boomboxes",
+    Values = { "none playing" },
+    Callback = function(v)
+        boomList.selected = typeof(v) == "table" and v[1] or v
+    end,
+})
+home:Button({
+    Title = "Copy Selected ID",
+    Callback = function()
+        local entry = boomSelected()
+        if not entry then return end
+        if setclipboard then setclipboard(entry.id) end
+        WindUI:Notify({ Title = "Copied", Content = "ID: " .. entry.id, Duration = 2 })
+    end,
+})
+home:Button({
+    Title = "Teleport To Selected",
+    Callback = function()
+        local entry = boomSelected()
+        if not entry then return end
+        local handle = entry.handle
+        local char = localPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not (hrp and handle and handle.Parent) then
+            WindUI:Notify({ Title = "Boombox", Content = "Boombox is gone.", Duration = 2 })
+            return
+        end
+        GH.tp.allow(2)
+        hrp.CFrame = CFrame.new(handle.Position + Vector3.new(0, 3, 3))
+    end,
+})
+home:Button({
+    Title = "Refresh List",
+    Callback = function() pcall(boomRefresh) end,
+})
+home:Toggle({
+    Title = "Auto Refresh Music List",
+    Value = true,
+    Callback = function(v) boomAutoSet(v) end,
+})
+pcall(boomRefresh)
+boomAutoSet(true)
 
 GH.boomboxStop = function()
     boomboxLoggerEnabled = false
@@ -5731,7 +5878,21 @@ modTab:Toggle({
 
 modTab:Section({ Title = "Command Runner" })
 do
-local cmd1, cmd2, cmd3, cmd4, cmd5 = ";", ";", ";", ";", ";"
+local function savedCmd(i)
+    local v = GH.data["cmd" .. i]
+    if type(v) == "string" and v ~= "" then return v end
+    return ";"
+end
+local cmd1, cmd2, cmd3, cmd4, cmd5 = savedCmd(1), savedCmd(2), savedCmd(3), savedCmd(4), savedCmd(5)
+local cmdSaveGen = 0
+local function saveCmd(i, v)
+    GH.data["cmd" .. i] = v
+    cmdSaveGen = cmdSaveGen + 1
+    local gen = cmdSaveGen
+    task.delay(1, function()
+        if cmdSaveGen == gen then GH.save() end
+    end)
+end
 local function runCmd(cmd)
     if cmd == "" or cmd == ";" then return end
     local msg = cmd
@@ -5745,25 +5906,26 @@ local function runCmd(cmd)
         if sayReq then sayReq:FireServer(msg, "All") end
     end
 end
-local c1 = modTab:Input({ Title = "Command 1", Default = ";",
-    Callback = function(v) cmd1 = v end })
+local c1 = modTab:Input({ Title = "Command 1", Default = cmd1,
+    Callback = function(v) cmd1 = v saveCmd(1, v) end })
 modTab:Button({ Title = "Execute 1", Callback = function() runCmd(cmd1) end })
-local c2 = modTab:Input({ Title = "Command 2", Default = ";",
-    Callback = function(v) cmd2 = v end })
+local c2 = modTab:Input({ Title = "Command 2", Default = cmd2,
+    Callback = function(v) cmd2 = v saveCmd(2, v) end })
 modTab:Button({ Title = "Execute 2", Callback = function() runCmd(cmd2) end })
-local c3 = modTab:Input({ Title = "Command 3", Default = ";",
-    Callback = function(v) cmd3 = v end })
+local c3 = modTab:Input({ Title = "Command 3", Default = cmd3,
+    Callback = function(v) cmd3 = v saveCmd(3, v) end })
 modTab:Button({ Title = "Execute 3", Callback = function() runCmd(cmd3) end })
-local c4 = modTab:Input({ Title = "Command 4", Default = ";",
-    Callback = function(v) cmd4 = v end })
+local c4 = modTab:Input({ Title = "Command 4", Default = cmd4,
+    Callback = function(v) cmd4 = v saveCmd(4, v) end })
 modTab:Button({ Title = "Execute 4", Callback = function() runCmd(cmd4) end })
-local c5 = modTab:Input({ Title = "Command 5", Default = ";",
-    Callback = function(v) cmd5 = v end })
+local c5 = modTab:Input({ Title = "Command 5", Default = cmd5,
+    Callback = function(v) cmd5 = v saveCmd(5, v) end })
 modTab:Button({ Title = "Execute 5", Callback = function() runCmd(cmd5) end })
 modTab:Button({
     Title = "Clear All Inputs",
     Callback = function()
         cmd1, cmd2, cmd3, cmd4, cmd5 = ";", ";", ";", ";", ";"
+        for i = 1, 5 do saveCmd(i, ";") end
         c1:Set(";") c2:Set(";") c3:Set(";") c4:Set(";") c5:Set(";")
     end,
 })
