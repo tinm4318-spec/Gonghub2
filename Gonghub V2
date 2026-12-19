@@ -1298,8 +1298,8 @@ function GH.makeUI(Library)
             local el = box():AddDropdown(nextId("d"), {
                 Text = cfg.Title or "Dropdown",
                 Values = cfg.Values or {},
-                Default = type(cfg.Value) == "string" and cfg.Value or nil,
-                Multi = false,
+                Default = (cfg.Multi ~= true and type(cfg.Value) == "string") and cfg.Value or nil,
+                Multi = cfg.Multi == true,
                 Callback = function(x)
                     if cfg.Callback then cfg.Callback(x) end
                 end,
@@ -1723,7 +1723,7 @@ about:Paragraph({
 about:Section({ Title = "credits" })
 about:Paragraph({
     Title = " ",
-    Desc = "owner: gong/gongy\nhonorable shoutout: qilex and mental cuz i used some part from them\narcane (Dant) for the clone checker(tuff)",
+    Desc = "owner: gong/gongy\nhonorable shoutout: qilex and mental cuz i used some part from them\narcane (Dantdm_Gamerss) for the clone checker(tuff)\nthx Raja_pendek21 for giving anti overlapped blocks stuff and auras",
 })
 
 hub:Tab({ Title = "────────────", Icon = "", Locked = true, Border = false })
@@ -1769,15 +1769,18 @@ GH.paintAura = {
 function GH.paintPool(hrp, range)
     local a = GH.paintAura
     local now = os.clock()
-    if now - a.poolAt < 0.1 and a.poolRange == range and a.poolPos and (hrp.Position - a.poolPos).Magnitude < 0.25 then
-        return a.pool
+    a.cache = a.cache or {}
+    local c = a.cache[range]
+    if c and now - c.at < 0.1 and (hrp.Position - c.pos).Magnitude < 0.25 then
+        return c.pool
     end
-    a.pool = {}
-    a.poolAt = now
-    a.poolPos = hrp.Position
-    a.poolRange = range
+    local count = 0
+    for _ in pairs(a.cache) do count = count + 1 end
+    if count > 8 then a.cache = {} end
+    c = { pool = {}, at = now, pos = hrp.Position }
+    a.cache[range] = c
     local folder = workspace:FindFirstChild("Bricks") or workspace:FindFirstChild("PlacedBlocks")
-    if not folder then return a.pool end
+    if not folder then return c.pool end
     if a.folder ~= folder or not a.params then
         a.folder = folder
         local ok, params = pcall(function()
@@ -1797,14 +1800,21 @@ function GH.paintPool(hrp, range)
     if found then
         for _, part in ipairs(found) do
             if part.Parent and part:IsA("BasePart") and (part.Position - hrp.Position).Magnitude <= range then
-                a.pool[#a.pool + 1] = part
+                c.pool[#c.pool + 1] = part
             end
         end
     else
         local one = nearestBrickInRange(range)
-        if one then a.pool[1] = one end
+        if one then c.pool[1] = one end
     end
-    return a.pool
+    return c.pool
+end
+
+function GH.paintRefill()
+    local a = GH.paintAura
+    local now = os.clock()
+    a.budget = math.min(a.burst, a.budget + math.max(0, now - a.budgetAt) * a.rate)
+    a.budgetAt = now
 end
 
 function GH.paintAuraRun(hrp)
@@ -1815,9 +1825,7 @@ function GH.paintAuraRun(hrp)
     if tool.Parent ~= char then tool.Parent = char end
     local event = tool:FindFirstChild("Event", true)
     if not event then return end
-    local now = os.clock()
-    a.budget = math.min(a.burst, a.budget + math.max(0, now - a.budgetAt) * a.rate)
-    a.budgetAt = now
+    GH.paintRefill()
     local pool = GH.paintPool(hrp, paintRange)
     local n = #pool
     if n == 0 then return end
@@ -1834,6 +1842,69 @@ function GH.paintAuraRun(hrp)
             event:FireServer(part, Enum.NormalId.Left, hrp.Position, "both 🤝", Color3.fromHSV(a.hue, 1, 1), mat, "")
             a.budget = a.budget - 1
             shots = shots + 1
+        end
+    end
+end
+
+GH.brickRange = 50
+GH.brickAuraOn = false
+GH.brickAuras = {
+    anchor = { on = false, cursor = 1, sent = {}, cleanAt = 0 },
+    toxic = { on = false, cursor = 1, sent = {}, cleanAt = 0 },
+    unanchor = { on = false, cursor = 1, sent = {}, cleanAt = 0 },
+}
+GH.brickAuraKinds = { "anchor", "toxic", "unanchor" }
+GH.brickAuraColor = {
+    anchor = Color3.new(0, 0, 0),
+    toxic = Color3.new(1, 0, 0),
+    unanchor = Color3.new(0, 0, 0),
+}
+GH.brickAuraMaterial = { anchor = "anchor", toxic = "toxic", unanchor = "anchor" }
+
+function GH.brickAuraNeeds(kind, brick)
+    if kind == "anchor" then return not brick.Anchored end
+    if kind == "toxic" then return brick.Material ~= Enum.Material.Neon end
+    return brick.Anchored
+end
+
+function GH.brickAuraSet(kind, v)
+    GH.brickAuras[kind].on = v == true
+    local b = GH.brickAuras
+    GH.brickAuraOn = b.anchor.on or b.toxic.on or b.unanchor.on
+end
+
+function GH.brickAuraRun(hrp)
+    local event = toolEvent("Paint")
+    if not event then return end
+    local a = GH.paintAura
+    GH.paintRefill()
+    local pool = GH.paintPool(hrp, GH.brickRange)
+    local n = #pool
+    if n == 0 then return end
+    local now = os.clock()
+    local startedAt = now
+    local pos = hrp.Position
+    for _, kind in ipairs(GH.brickAuraKinds) do
+        local st = GH.brickAuras[kind]
+        if st.on then
+            if now - st.cleanAt > 5 then
+                st.sent = {}
+                st.cleanAt = now
+            end
+            local checked = 0
+            while a.budget >= 1 and checked < n and os.clock() - startedAt < 0.003 do
+                if st.cursor > n then st.cursor = 1 end
+                local part = pool[st.cursor]
+                st.cursor = st.cursor + 1
+                checked = checked + 1
+                if part.Parent and part.Name == "Brick" and GH.brickAuraNeeds(kind, part)
+                    and (not st.sent[part] or now - st.sent[part] > 0.5) then
+                    st.sent[part] = now
+                    event:FireServer(part, Enum.NormalId.Top, pos, "material",
+                        GH.brickAuraColor[kind], GH.brickAuraMaterial[kind], "")
+                    a.budget = a.budget - 1
+                end
+            end
         end
     end
 end
@@ -1860,7 +1931,7 @@ GH.morphOk = { Enlightened = true, Void = true, Ghost = true, ["Loading..."] = t
 
 GH.conns.render = runService.RenderStepped:Connect(function()
     if not (rainbowPaint or killAura or shovel or deleteMode or blockTrail or buildAura
-        or deleteAura or signAura or rainbowAura or antiGlitch or antiBlind
+        or deleteAura or signAura or rainbowAura or GH.brickAuraOn or antiGlitch or antiBlind
         or antiMyopic or antiVamp or antiFog or antiColorless) then
         lastSafePos = nil
         return
@@ -1971,6 +2042,10 @@ GH.conns.render = runService.RenderStepped:Connect(function()
 
     if rainbowAura then
         GH.paintAuraRun(hrp)
+    end
+
+    if GH.brickAuraOn then
+        GH.brickAuraRun(hrp)
     end
 
     if antiGlitch then
@@ -2413,15 +2488,15 @@ local function boomOwner(tool)
             local hum = p:FindFirstChildOfClass("Humanoid")
             if hum then
                 local plr = players:GetPlayerFromCharacter(p)
-                if plr then return plr.DisplayName end
+                if plr then return plr.DisplayName, p end
                 local name = hum.DisplayName
                 if not name or name == "" or name == "Humanoid" then name = p.Name end
-                return "clone: " .. name
+                return "clone: " .. name, p
             end
         end
         p = p.Parent
     end
-    return "dropped"
+    return "dropped", nil
 end
 
 local function boomRefresh()
@@ -2434,11 +2509,12 @@ local function boomRefresh()
         if sound and sound:IsA("Sound") and sound.Playing and sound.SoundId ~= "" then
             local id = sound.SoundId:match("%d+")
             if id then
-                local label = id .. " | " .. boomOwner(tool)
+                local ownerLabel, ownerModel = boomOwner(tool)
+                local label = id .. " | " .. ownerLabel
                 local n = (seen[label] or 0) + 1
                 seen[label] = n
                 if n > 1 then label = label .. " #" .. n end
-                map[label] = { id = id, handle = handle }
+                map[label] = { id = id, handle = handle, model = ownerModel }
                 labels[#labels + 1] = label
             end
         end
@@ -2506,7 +2582,12 @@ home:Button({
             return
         end
         GH.tp.allow(2)
-        hrp.CFrame = CFrame.new(handle.Position + Vector3.new(0, 3, 3))
+        local targetRoot = entry.model and entry.model:FindFirstChild("HumanoidRootPart")
+        if targetRoot then
+            hrp.CFrame = targetRoot.CFrame * CFrame.new(0, 0, 3)
+        else
+            hrp.CFrame = handle.CFrame * CFrame.new(0, 3, 3)
+        end
     end,
 })
 home:Button({
@@ -3360,7 +3441,7 @@ local stashIndex = 1
 stashTab:Section({ Title = "Note" })
 stashTab:Paragraph({
     Title = " ",
-    Desc = "need enlighten. only you can see the platform. auto grab is also recommended. turn off anti toxic when picking the bucket cuz idk how to fix this issue",
+    Desc = "need enlighten for make stash to work",
 })
 
 stashTab:Section({ Title = "Stash System" })
@@ -3513,6 +3594,9 @@ auraTab:Toggle({ Title = "Sign Aura",    Callback = function(v) signAura = v end
 auraTab:Toggle({ Title = "Delete Aura",  Callback = function(v) deleteAura = v end })
 auraTab:Toggle({ Title = "Rainbow Aura", Callback = function(v) rainbowAura = v end })
 auraTab:Toggle({ Title = "Kill Aura",    Callback = function(v) killAura = v end })
+auraTab:Toggle({ Title = "Anchor Aura",   Callback = function(v) GH.brickAuraSet("anchor", v) end })
+auraTab:Toggle({ Title = "Toxic Aura",    Callback = function(v) GH.brickAuraSet("toxic", v) end })
+auraTab:Toggle({ Title = "Unanchor Aura", Callback = function(v) GH.brickAuraSet("unanchor", v) end })
 
 auraTab:Section({ Title = "Configuration" })
 auraTab:Slider({
@@ -3530,6 +3614,12 @@ auraTab:Slider({
     Title = "Paint Range",
     Value = { Min = 5, Max = 500, Default = 20 },
     Callback = function(v) paintRange = v end,
+})
+auraTab:Slider({
+    Title = "Brick Aura Range",
+    Save = true,
+    Value = { Min = 5, Max = 500, Default = 50 },
+    Callback = function(v) GH.brickRange = v end,
 })
 auraTab:Toggle({ Title = "Rainbow Aura Neon", Callback = function(v) auraNeon = v end })
 auraTab:Slider({
@@ -3999,11 +4089,19 @@ function GH.toxicIsModel(obj)
     return obj:FindFirstChildOfClass("Humanoid") ~= nil and obj:FindFirstChild("HumanoidRootPart") ~= nil
 end
 
+function GH.toxicIsClone(model)
+    if model.Name:lower():find("clone", 1, true) then return true end
+    local clones = workspace:FindFirstChild("Clones")
+    return clones ~= nil and model:IsDescendantOf(clones)
+end
+
+function GH.toxicHasHighlight(model)
+    return model:FindFirstChildWhichIsA("Highlight", true) ~= nil
+end
+
 function GH.toxicZone(obj)
     local bricks = workspace:FindFirstChild("Bricks")
-    if bricks and obj:IsDescendantOf(bricks) then return true end
-    local clones = workspace:FindFirstChild("Clones")
-    return clones ~= nil and obj:IsDescendantOf(clones)
+    return bricks ~= nil and obj:IsDescendantOf(bricks)
 end
 
 function GH.toxicPart(part)
@@ -4022,12 +4120,40 @@ function GH.toxicDisable(inst)
     end
 end
 
+function GH.toxicRestoreModel(model)
+    local t = GH.toxic
+    for _, d in ipairs(model:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local original = t.saved[d]
+            if original ~= nil then
+                pcall(function() d.CanTouch = original end)
+                t.saved[d] = nil
+            end
+        end
+    end
+end
+
+function GH.toxicModel(model)
+    if model == localPlayer.Character then return end
+    if GH.toxicIsClone(model) then
+        if GH.toxicHasHighlight(model) then GH.toxicDisable(model) end
+    else
+        GH.toxicDisable(model)
+    end
+end
+
 function GH.toxicHandle(obj)
     if obj == localPlayer.Character then return end
-    if obj:IsA("Folder") and (obj.Name == "Bricks" or obj.Name == "Clones") then
+    if obj:IsA("Folder") and obj.Name == "Bricks" then
         GH.toxicDisable(obj)
+    elseif obj:IsA("Folder") and obj.Name == "Clones" then
+        for _, d in ipairs(obj:GetDescendants()) do
+            if d:IsA("Model") and d:FindFirstChildOfClass("Humanoid") and GH.toxicHasHighlight(d) then
+                GH.toxicDisable(d)
+            end
+        end
     elseif GH.toxicIsModel(obj) then
-        GH.toxicDisable(obj)
+        GH.toxicModel(obj)
     elseif obj:IsA("BasePart") and obj.Name == "Ocean" then
         GH.toxicDisable(obj)
     end
@@ -4060,7 +4186,19 @@ function GH.toxicSet(v)
         end)
     end))
     table.insert(t.conns, workspace.DescendantAdded:Connect(function(obj)
-        if not t.on or not obj:IsA("BasePart") then return end
+        if not t.on then return end
+        if obj:IsA("Highlight") then
+            task.defer(function()
+                if not t.on then return end
+                local model = obj:FindFirstAncestorOfClass("Model")
+                if model and model ~= localPlayer.Character and model:FindFirstChildOfClass("Humanoid")
+                    and GH.toxicIsClone(model) then
+                    GH.toxicDisable(model)
+                end
+            end)
+            return
+        end
+        if not obj:IsA("BasePart") then return end
         local parent = obj.Parent
         if not parent then return end
         if not (obj.Name == "Ocean" or parent:IsA("Model") or GH.toxicZone(obj)) then return end
@@ -4070,9 +4208,20 @@ function GH.toxicSet(v)
             if obj.Name == "Ocean" or GH.toxicZone(obj) then
                 GH.toxicPart(obj)
             elseif p:IsA("Model") and p ~= localPlayer.Character and GH.toxicIsModel(p) then
-                GH.toxicPart(obj)
+                if not GH.toxicIsClone(p) or GH.toxicHasHighlight(p) then GH.toxicPart(obj) end
             end
         end)
+    end))
+    table.insert(t.conns, workspace.DescendantRemoving:Connect(function(obj)
+        if not t.on or not obj:IsA("Highlight") then return end
+        local model = obj:FindFirstAncestorOfClass("Model")
+        if model and GH.toxicIsClone(model) then
+            task.defer(function()
+                if t.on and model.Parent and not GH.toxicHasHighlight(model) then
+                    GH.toxicRestoreModel(model)
+                end
+            end)
+        end
     end))
 end
 
@@ -4401,6 +4550,76 @@ function GH.noclipSet(v)
     GH.noclipAttach(localPlayer.Character)
 end
 
+GH.overlap = { on = false, selected = {}, gen = 0, dropdown = nil }
+
+function GH.overlapNames()
+    local names = {}
+    for _, p in ipairs(players:GetPlayers()) do names[#names + 1] = p.Name end
+    table.sort(names)
+    return names
+end
+
+function GH.overlapSelect(v)
+    local set = {}
+    if typeof(v) == "table" then
+        for k, val in pairs(v) do
+            if type(k) == "string" and val == true then
+                set[k] = true
+            elseif type(k) == "number" and type(val) == "string" then
+                set[val] = true
+            end
+        end
+    elseif type(v) == "string" then
+        set[v] = true
+    end
+    GH.overlap.selected = set
+end
+
+function GH.overlapPass()
+    local bricks = workspace:FindFirstChild("Bricks")
+    if not bricks then return end
+    local o = GH.overlap
+    local limited = next(o.selected) ~= nil
+    local seen = {}
+    local n = 0
+    for _, folder in ipairs(bricks:GetChildren()) do
+        if (folder:IsA("Folder") or folder:IsA("Model")) and (not limited or o.selected[folder.Name]) then
+            for _, brick in ipairs(folder:GetChildren()) do
+                if brick.Name == "Brick" and brick:IsA("BasePart") then
+                    local p = brick.Position
+                    local key = string.format("%.3f_%.3f_%.3f", p.X, p.Y, p.Z)
+                    if seen[key] then
+                        brick:Destroy()
+                    else
+                        seen[key] = true
+                    end
+                    n = n + 1
+                    if n % 2000 == 0 then task.wait() end
+                end
+            end
+        end
+    end
+end
+
+function GH.overlapSet(v)
+    local o = GH.overlap
+    o.on = v == true
+    o.gen = o.gen + 1
+    if not o.on then return end
+    local gen = o.gen
+    task.spawn(function()
+        while o.on and o.gen == gen and GH.alive do
+            pcall(GH.overlapPass)
+            task.wait(1)
+        end
+    end)
+end
+
+function GH.overlapRefreshNames()
+    local d = GH.overlap.dropdown
+    if d then pcall(function() d:Refresh(GH.overlapNames()) end) end
+end
+
 local antis = hub:Tab({ Title = "Antis", Icon = "lucide:shield-x" })
 
 -- Antis UI
@@ -4444,6 +4663,15 @@ antis:Dropdown({
 })
 antis:Toggle({ Title = "Anti-Toxic", Callback = function(v) GH.toxicSet(v) end })
 antis:Toggle({ Title = "Anti-Noclip", Callback = function(v) GH.noclipSet(v) end })
+GH.overlap.dropdown = antis:Dropdown({
+    Title = "Overlap Players (none = all)",
+    Values = GH.overlapNames(),
+    Multi = true,
+    Callback = function(v) GH.overlapSelect(v) end,
+})
+antis:Toggle({ Title = "Anti Overlapped Blocks", Callback = function(v) GH.overlapSet(v) end })
+GH.conns.overlapAdded = players.PlayerAdded:Connect(function() task.defer(GH.overlapRefreshNames) end)
+GH.conns.overlapRemoved = players.PlayerRemoving:Connect(function() task.defer(GH.overlapRefreshNames) end)
 antis:Toggle({ Title = "Anti-Glitch", Callback = function(v) antiGlitch = v end })
 
 local antiFlingConnection = nil
@@ -6143,6 +6371,7 @@ function GH.shutdown()
     pcall(GH.toxicSet, false)
     pcall(GH.morphSet, false)
     pcall(GH.noclipSet, false)
+    pcall(GH.overlapSet, false)
     pcall(GH.toastClose)
     pcall(GH.overheadSet, false)
     if godMode then task.spawn(function() pcall(disableGodMode) end) end
