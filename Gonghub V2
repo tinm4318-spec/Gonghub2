@@ -1,5 +1,17 @@
 -- GongHub
 
+do
+    local env = (getgenv and getgenv()) or _G
+    local prev = env.GongHubInstance
+    if prev and prev.jobId == game.JobId and prev.alive and prev.alive() and (prev.loaded or os.clock() - prev.startedAt < 60) then
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", { Title = "GongHub", Text = "already loaded", Duration = 3 })
+        end)
+        return
+    end
+    env.GongHubInstance = { startedAt = os.clock(), loaded = false, jobId = game.JobId, alive = function() return true end }
+end
+
 local coreGui          = game:GetService("CoreGui")
 local players          = game:GetService("Players")
 local replicatedStorage = game:GetService("ReplicatedStorage")
@@ -111,6 +123,50 @@ pcall(function()
         end
     end
 end)
+
+GH.blacklist = { userIds = {}, hwids = {}, url = "" }
+
+function GH.hwid()
+    local id
+    pcall(function() id = game:GetService("RbxAnalyticsService"):GetClientId() end)
+    if (not id or id == "") and type(gethwid) == "function" then
+        pcall(function() id = gethwid() end)
+    end
+    return id and tostring(id) or nil
+end
+
+function GH.isBlacklisted()
+    local b = GH.blacklist
+    local userIds, hwids = {}, {}
+    for _, v in ipairs(b.userIds) do userIds[tonumber(v) or 0] = true end
+    for _, v in ipairs(b.hwids) do hwids[tostring(v):lower()] = true end
+    if b.url ~= "" then
+        local ok, data = pcall(function() return httpService:JSONDecode(game:HttpGet(b.url)) end)
+        if ok and type(data) == "table" then
+            for _, v in ipairs(data.userIds or {}) do userIds[tonumber(v) or 0] = true end
+            for _, v in ipairs(data.hwids or {}) do hwids[tostring(v):lower()] = true end
+        end
+    end
+    if userIds[localPlayer.UserId] then return true end
+    local hwid = GH.hwid()
+    return hwid ~= nil and hwids[hwid:lower()] == true
+end
+
+do
+    if GH.isBlacklisted() then
+        pcall(function()
+            starterGui:SetCore("SendNotification", { Title = "GongHub", Text = "you are blacklisted", Duration = 5 })
+        end)
+        GH.alive = false
+        return
+    end
+end
+
+do
+    local env = (getgenv and getgenv()) or _G
+    local inst = env.GongHubInstance
+    if inst then inst.alive = function() return GH.alive end end
+end
 
 function GH.save()
     pcall(function()
@@ -1400,6 +1456,24 @@ function GH.makeUI(Library)
             if t.Text then S.FontColor = t.Text end
         end
         UI.footer = cfg.Author
+        if userInputService.TouchEnabled then
+            local function viewport()
+                local cam = workspace.CurrentCamera
+                return cam and cam.ViewportSize or Vector2.new(1280, 720)
+            end
+            local waitStart = os.clock()
+            local last = viewport()
+            local stableSince = os.clock()
+            while os.clock() - waitStart < 20 do
+                local v = viewport()
+                if v ~= last then
+                    last = v
+                    stableSince = os.clock()
+                end
+                if v.X > v.Y and os.clock() - stableSince > 0.5 then break end
+                task.wait(0.1)
+            end
+        end
         local win = Library:CreateWindow({
             Title = cfg.Title or "GongHub",
             Footer = cfg.Author or "",
@@ -1417,10 +1491,64 @@ function GH.makeUI(Library)
 
         Library.CantDragForced = cfg.Draggable == false
 
+        local function fitWindow()
+            local main = Library.Window and Library.Window.MainFrame
+            local cam = workspace.CurrentCamera
+            if not (main and cam) then return end
+            local v = cam.ViewportSize
+            local minX = Library.MinSize and Library.MinSize.X or 480
+            local minY = Library.MinSize and Library.MinSize.Y or 240
+            local w = math.clamp(640, math.min(minX, v.X - 64), math.max(v.X - 64, 1))
+            local h = math.clamp(470, math.min(minY, v.Y - 64), math.max(v.Y - 64, 1))
+            main.Size = UDim2.fromOffset(w, h)
+            main.Position = UDim2.new(0.5, -w / 2, 0.5, -h / 2)
+            pcall(function()
+                local win = Library.Window
+                if win and win.SetSidebarWidth then win:SetSidebarWidth(math.ceil(w * 0.3)) end
+            end)
+        end
+        GH.fitWindow = fitWindow
+        local fitGen = 0
+        local function watchViewport()
+            if GH.conns.viewport then GH.conns.viewport:Disconnect() GH.conns.viewport = nil end
+            local cam = workspace.CurrentCamera
+            if not cam then return end
+            GH.conns.viewport = cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+                fitGen = fitGen + 1
+                local mine = fitGen
+                task.delay(0.35, function()
+                    if mine == fitGen and GH.alive then pcall(fitWindow) end
+                end)
+            end)
+        end
+        watchViewport()
+        GH.conns.cameraSwap = workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+            watchViewport()
+            task.delay(0.35, function()
+                if GH.alive then pcall(fitWindow) end
+            end)
+        end)
+        task.defer(function()
+            if GH.alive then pcall(fitWindow) end
+        end)
+        task.spawn(function()
+            local lastView
+            while GH.alive do
+                local cam = workspace.CurrentCamera
+                local v = cam and cam.ViewportSize
+                if v and v ~= lastView then
+                    lastView = v
+                    task.wait(0.4)
+                    if GH.alive then pcall(fitWindow) end
+                end
+                task.wait(0.5)
+            end
+        end)
+
         local hub = {}        local hub = {}
         function hub:Tag(c)
             if c and c.Title and win and win.SetFooter then
-                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. " " .. c.Title) or c.Title
+                local text = (UI.footer and UI.footer ~= "") and (UI.footer .. "  " .. c.Title) or c.Title
                 pcall(function() win:SetFooter(text) end)
             end
         end
@@ -1428,7 +1556,7 @@ function GH.makeUI(Library)
             c = c or {}
             if c.Locked then return nullObject() end
             local name = c.Title or "Tab"
-            local ok, tab = pcall(function() return win:AddTab(name, icon(c.Icon)) end)
+            local ok, tab = pcall(function() return win:AddTab(name) end)
             if not ok or not tab then
                 ok, tab = pcall(function() return win:AddTab(name) end)
             end
@@ -1714,7 +1842,7 @@ WindUI:Notify({ Title = "GongHub", Content = "Loaded. Press K to toggle.", Durat
 print("window reached")
 
 -- About
-local about = hub:Tab({ Title = "About", Icon = "", Locked = false, Border = true })
+local about = hub:Tab({ Title = "About", Locked = false, Border = true })
 about:Section({ Title = "about" })
 about:Paragraph({
     Title = " ",
@@ -1726,7 +1854,7 @@ about:Paragraph({
     Desc = "owner: gong/gongy\nhonorable shoutout: qilex and mental cuz i used some part from them\narcane (Dantdm_Gamerss) for the clone checker(tuff)\nthx Raja_pendek21 for giving anti overlapped blocks stuff and auras",
 })
 
-hub:Tab({ Title = "────────────", Icon = "", Locked = true, Border = false })
+hub:Tab({ Title = "────────────", Locked = true, Border = false })
 
 print("about reached")
 
@@ -2100,7 +2228,7 @@ end)
 print("render loop reached")
 
 -- Home
-local home = hub:Tab({ Title = "Home", Icon = "house", locked = false })
+local home = hub:Tab({ Title = "Home", locked = false })
 home:Section({ Title = "Inventory Display" })
 home:Toggle({
     Title = "Enable",
@@ -2620,8 +2748,8 @@ end
 print("home reached")
 
 -- Server Hopper + Auto Execute
-hub:Tab({ Title = "────>OP<────", Icon = "", Locked = true, Border = false })
-local hopTab = hub:Tab({ Title = "Server Hopper", Icon = "server" })
+hub:Tab({ Title = "────>OP<────", Locked = true, Border = false })
+local hopTab = hub:Tab({ Title = "Server Hopper" })
 
 local hop = {
     asc = false,
@@ -2825,7 +2953,7 @@ function GH.statusAuto(on)
     end)
 end
 
-local statusTab = hub:Tab({ Title = "Server Status", Icon = "activity" })
+local statusTab = hub:Tab({ Title = "Server Status" })
 GH.status.players = statusTab:Paragraph({ Title = "Players", Desc = "..." })
 GH.status.bricks = statusTab:Paragraph({ Title = "Bricks", Desc = "..." })
 GH.status.uptime = statusTab:Paragraph({ Title = "Server Uptime", Desc = "..." })
@@ -2845,7 +2973,7 @@ print("build reached")
 
 -- Stash
 do
-local buildTab = hub:Tab({ Title = "Build", Icon = "lucide:hammer" })
+local buildTab = hub:Tab({ Title = "Build" })
 local cubeSize     = 3
 local building     = false
 local termiting    = false
@@ -3052,7 +3180,7 @@ do
     titleBar.Size = UDim2.new(1, 0, 0, 32)
     titleBar.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
     titleBar.BorderSizePixel = 0
-    titleBar.Text = " Rotation Tool"
+    titleBar.Text = "   Rotation Tool"
     titleBar.TextXAlignment = Enum.TextXAlignment.Left
     titleBar.TextColor3 = Color3.fromRGB(255, 255, 255)
     titleBar.Font = Enum.Font.GothamBold
@@ -3435,7 +3563,7 @@ do
     end
 end
 
-local stashTab = hub:Tab({ Title = "Stash", Icon = "archive" })
+local stashTab = hub:Tab({ Title = "Stash" })
 local stashIndex = 1
 
 stashTab:Section({ Title = "Note" })
@@ -3585,8 +3713,8 @@ stashTab:Button({
 print("stash reached")
 
 -- Auras
-hub:Tab({ Title = "────>GRIEF<────", Icon = "", Locked = true, Border = false })
-local auraTab = hub:Tab({ Title = "Auras", Icon = "lucide:zap" })
+hub:Tab({ Title = "────>GRIEF<────", Locked = true, Border = false })
+local auraTab = hub:Tab({ Title = "Auras" })
 
 auraTab:Section({ Title = "Auras" })
 auraTab:Toggle({ Title = "Build Aura",   Callback = function(v) buildAura = v end })
@@ -4620,7 +4748,52 @@ function GH.overlapRefreshNames()
     if d then pcall(function() d:Refresh(GH.overlapNames()) end) end
 end
 
-local antis = hub:Tab({ Title = "Antis", Icon = "lucide:shield-x" })
+GH.antiStun = { on = false, base = nil, conns = {}, charConn = nil, gen = 0 }
+
+function GH.antiStunBind(char)
+    local s = GH.antiStun
+    for _, c in ipairs(s.conns) do pcall(function() c:Disconnect() end) end
+    table.clear(s.conns)
+    s.base = nil
+    s.gen = s.gen + 1
+    local gen = s.gen
+    if not s.on or not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid") or char:WaitForChild("Humanoid", 10)
+    if not hum or not s.on or s.gen ~= gen then return end
+    task.wait(0.5)
+    if not s.on or s.gen ~= gen then return end
+    s.base = hum.WalkSpeed
+    local function check()
+        if not s.on or s.gen ~= gen or not hum.Parent then return end
+        local speed = hum.WalkSpeed
+        if s.base == nil then
+            s.base = speed
+        elseif speed < s.base then
+            hum.WalkSpeed = s.base
+        end
+    end
+    table.insert(s.conns, hum:GetPropertyChangedSignal("WalkSpeed"):Connect(check))
+    task.spawn(function()
+        while s.on and s.gen == gen and GH.alive and hum.Parent do
+            check()
+            task.wait(0.1)
+        end
+    end)
+end
+
+function GH.antiStunSet(v)
+    local s = GH.antiStun
+    s.on = v == true
+    s.gen = s.gen + 1
+    if s.charConn then s.charConn:Disconnect() s.charConn = nil end
+    for _, c in ipairs(s.conns) do pcall(function() c:Disconnect() end) end
+    table.clear(s.conns)
+    if not s.on then return end
+    s.charConn = localPlayer.CharacterAdded:Connect(function(c) task.spawn(GH.antiStunBind, c) end)
+    task.spawn(GH.antiStunBind, localPlayer.Character)
+end
+
+local antis = hub:Tab({ Title = "Antis" })
 
 -- Antis UI
 antis:Section({ Title = "Vampire" })
@@ -4663,6 +4836,7 @@ antis:Dropdown({
 })
 antis:Toggle({ Title = "Anti-Toxic", Callback = function(v) GH.toxicSet(v) end })
 antis:Toggle({ Title = "Anti-Noclip", Callback = function(v) GH.noclipSet(v) end })
+antis:Toggle({ Title = "Anti Stun (Speed)", Callback = function(v) GH.antiStunSet(v) end })
 GH.overlap.dropdown = antis:Dropdown({
     Title = "Overlap Players (none = all)",
     Values = GH.overlapNames(),
@@ -5543,9 +5717,9 @@ function GH.espSet(v)
 end
 
 -- Target
-hub:Tab({ Title = "───>PLAYER<───", Icon = "", Locked = true, Border = false })
+hub:Tab({ Title = "───>PLAYER<───", Locked = true, Border = false })
 do
-local targetTab = hub:Tab({ Title = "Target", Icon = "target", locked = false })
+local targetTab = hub:Tab({ Title = "Target", locked = false })
 local selectedPlayer = nil
 local playerMap = {}
 
@@ -5834,7 +6008,7 @@ function GH.dropToggle(v)
 end
 
 do
-local cloneTab = hub:Tab({ Title = "Clone Checker", Icon = "users" })
+local cloneTab = hub:Tab({ Title = "Clone Checker" })
 cloneTab:Section({ Title = "Clones" })
 cloneTab:Paragraph({ Title = " ", Desc = "only detects bucket and enlighten (arkenstone). credits to arcane (yes very cool person)" })
 local cloneStatus = cloneTab:Paragraph({ Title = "Status", Desc = "idle" })
@@ -6073,7 +6247,7 @@ task.spawn(renderCloneList)
 
 end
 
-local modTab = hub:Tab({ Title = "Mod & Mgmt", Icon = "lucide:shield" })
+local modTab = hub:Tab({ Title = "Mod & Mgmt" })
 modTab:Section({ Title = "Chat" })
 modTab:Toggle({
     Title = "Spy Chat",
@@ -6371,6 +6545,7 @@ function GH.shutdown()
     pcall(GH.toxicSet, false)
     pcall(GH.morphSet, false)
     pcall(GH.noclipSet, false)
+    pcall(GH.antiStunSet, false)
     pcall(GH.overlapSet, false)
     pcall(GH.toastClose)
     pcall(GH.overheadSet, false)
@@ -6494,7 +6669,7 @@ end
 
 local premiumPremTab
 pcall(function()
-    premiumPremTab = hub:PremTab({ Title = "Premium", Icon = "lucide:crown" })
+    premiumPremTab = hub:PremTab({ Title = "Premium" })
 end)
 
 if premiumPremTab then
@@ -6513,7 +6688,7 @@ print("premium reached")
 -- Dev tab (guarded, no remote blacklist)
 local devDevTab
 pcall(function()
-    devDevTab = hub:DevTab({ Title = "Dev", Icon = "lucide:shield" })
+    devDevTab = hub:DevTab({ Title = "Dev" })
 end)
 
 if devDevTab then
@@ -6632,7 +6807,7 @@ if devDevTab and GH.isOwnerId(localPlayer.UserId) then
 end
 
 do
-    local settingsTab = hub:Tab({ Title = "Settings", Icon = "settings" })
+    local settingsTab = hub:Tab({ Title = "Settings" })
     settingsTab:Section({ Title = "Appearance" })
     settingsTab:Slider({
         Title = "UI Transparency",
@@ -6647,10 +6822,28 @@ do
     })
     settingsTab:Section({ Title = "Script" })
     settingsTab:Button({
+        Title = "Copy My User Id + HWID",
+        Callback = function()
+            local text = tostring(localPlayer.UserId) .. "\n" .. tostring(GH.hwid())
+            if setclipboard then setclipboard(text) end
+            WindUI:Notify({ Title = "Copied", Content = "user id + hwid", Duration = 2 })
+        end,
+    })
+    settingsTab:Button({
+        Title = "Reset Window Size",
+        Callback = function()
+            if GH.fitWindow then pcall(GH.fitWindow) end
+        end,
+    })
+    settingsTab:Button({
         Title = "Unload Script",
         Callback = function() hub:Destroy() end,
     })
 end
 
 GH.finish()
+do
+    local env = (getgenv and getgenv()) or _G
+    if env.GongHubInstance then env.GongHubInstance.loaded = true end
+end
 print("[GongHub] fully loaded")
