@@ -6806,6 +6806,276 @@ if devDevTab and GH.isOwnerId(localPlayer.UserId) then
     end)
 end
 
+GH.net = {
+    base = "https://gonghub2.tinm4318.workers.dev",
+    map = {},
+    selectedId = nil,
+    serverOnly = true,
+    auto = true,
+    message = "",
+    note = "",
+    manualId = "",
+}
+
+function GH.net.token()
+    local ok, raw = pcall(readfile, GH.lock.tokenFile)
+    if not ok or type(raw) ~= "string" then return "" end
+    return raw:match("^%s*(.-)%s*$") or ""
+end
+
+function GH.net.call(method, path, body, admin)
+    if not _req then return nil, "no request function" end
+    local headers = {}
+    if admin then
+        local token = GH.net.token()
+        if token == "" then return nil, "owner token missing" end
+        headers.Authorization = token
+    end
+    local payload
+    if body then
+        payload = httpService:JSONEncode(body)
+        headers["Content-Type"] = "application/json"
+    end
+    local ok, res = pcall(_req, { Url = GH.net.base .. path, Method = method, Headers = headers, Body = payload })
+    if not ok or type(res) ~= "table" then return nil, "request failed" end
+    if res.StatusCode ~= 200 then
+        return nil, "HTTP " .. tostring(res.StatusCode) .. (res.StatusCode == 403 and " (wrong token or key)" or "")
+    end
+    local okJ, data = pcall(function() return httpService:JSONDecode(res.Body) end)
+    if okJ and type(data) == "table" then return data end
+    return {}
+end
+
+function GH.net.ping()
+    if #SCRIPT_KEY < 16 or not SCRIPT_KEY:match("^[%w_%-]+$") then return end
+    local function e(v) return httpService:UrlEncode(tostring(v or "")) end
+    local path = "/gh/ping?key=" .. e(SCRIPT_KEY)
+        .. "&uid=" .. localPlayer.UserId
+        .. "&hwid=" .. e(GH.hwid())
+        .. "&beat=1"
+        .. "&name=" .. e(localPlayer.Name)
+        .. "&dn=" .. e(localPlayer.DisplayName)
+        .. "&job=" .. e(game.JobId)
+        .. "&place=" .. game.PlaceId
+    local data = GH.net.call("GET", path)
+    if type(data) ~= "table" or GH.isOwnerId(localPlayer.UserId) then return end
+    local reason
+    if data.blocked then
+        reason = data.message or "you are blacklisted"
+    elseif type(data.kick) == "string" then
+        reason = data.kick
+    end
+    if reason then
+        pcall(function()
+            starterGui:SetCore("SendNotification", { Title = "GongHub", Text = reason, Duration = 6 })
+        end)
+        GH.alive = false
+        pcall(function() hub:Destroy() end)
+    end
+end
+
+task.spawn(function()
+    while GH.alive do
+        pcall(GH.net.ping)
+        task.wait(15)
+    end
+end)
+
+function GH.net.refresh()
+    local data, err = GH.net.call("GET", "/admin/online", nil, true)
+    if not data then return nil, err end
+    local now = DateTime.now().UnixTimestampMillis
+    local list, map = {}, {}
+    for _, info in ipairs(data) do
+        local fresh = now - (tonumber(info.seenAt) or 0) < 60000
+        local here = info.jobId == game.JobId
+        if fresh and (here or not GH.net.serverOnly) then
+            local shown = (info.displayName and info.displayName ~= "") and info.displayName or tostring(info.name)
+            local label = string.format("%s (@%s) [%s]%s", shown, tostring(info.name), tostring(info.userId), info.blacklisted and " BL" or "")
+            table.insert(list, label)
+            map[label] = info
+        end
+    end
+    GH.net.map = map
+    return list
+end
+
+function GH.net.selected()
+    local id = GH.net.selectedId
+    if not id then return nil end
+    for _, info in pairs(GH.net.map) do
+        if tostring(info.userId) == id then return info end
+    end
+    return nil
+end
+
+if devDevTab and GH.isOwnerId(localPlayer.UserId) then
+    pcall(function()
+        local function notify(text)
+            WindUI:Notify({ Title = "Dev", Content = text, Duration = 3 })
+        end
+
+        local status
+        local dropdown
+
+        local function reload(quiet)
+            local list, err = GH.net.refresh()
+            if not list then
+                if not quiet then notify(err or "refresh failed") end
+                return
+            end
+            dropdown:Refresh(list)
+            local keep = GH.net.selectedId
+            if keep then
+                for label, info in pairs(GH.net.map) do
+                    if tostring(info.userId) == keep then
+                        dropdown:Select(label)
+                        break
+                    end
+                end
+            end
+            status:SetDesc(#list .. " online")
+        end
+
+        devDevTab:Section({ Title = "Users" })
+        status = devDevTab:Paragraph({ Title = "Status", Desc = "0 online" })
+        dropdown = devDevTab:Dropdown({
+            Title = "Online Users",
+            Values = {},
+            Callback = function(v)
+                local info = type(v) == "string" and GH.net.map[v] or nil
+                GH.net.selectedId = info and tostring(info.userId) or nil
+            end,
+        })
+        devDevTab:Button({ Title = "Refresh List", Callback = function() reload(false) end })
+        devDevTab:Toggle({
+            Title = "This Server Only",
+            Value = true,
+            Callback = function(v)
+                GH.net.serverOnly = v
+                reload(true)
+            end,
+        })
+        devDevTab:Toggle({
+            Title = "Auto Refresh",
+            Value = true,
+            Callback = function(v) GH.net.auto = v end,
+        })
+
+        devDevTab:Section({ Title = "Actions" })
+        devDevTab:Input({
+            Title = "Message",
+            Default = "",
+            Callback = function(v) GH.net.message = tostring(v or "") end,
+        })
+        devDevTab:Input({
+            Title = "Note",
+            Default = "",
+            Callback = function(v) GH.net.note = tostring(v or "") end,
+        })
+        devDevTab:Button({
+            Title = "Kick Selected",
+            Callback = function()
+                local info = GH.net.selected()
+                if not info then return notify("Select a user first") end
+                local data, err = GH.net.call("POST", "/admin/kick", { userId = tostring(info.userId), message = GH.net.message ~= "" and GH.net.message or nil }, true)
+                notify(data and ("Kick queued for " .. tostring(info.name)) or (err or "failed"))
+            end,
+        })
+        devDevTab:Button({
+            Title = "Blacklist User + HWID",
+            Callback = function()
+                local info = GH.net.selected()
+                if not info then return notify("Select a user first") end
+                local data, err = GH.net.call("POST", "/admin/blacklist", {
+                    action = "add",
+                    userId = tostring(info.userId),
+                    hwid = info.hwid,
+                    note = GH.net.note,
+                    message = GH.net.message,
+                }, true)
+                notify(data and ("Blacklisted " .. tostring(info.name)) or (err or "failed"))
+                reload(true)
+            end,
+        })
+        devDevTab:Button({
+            Title = "Blacklist User Id Only",
+            Callback = function()
+                local info = GH.net.selected()
+                if not info then return notify("Select a user first") end
+                local data, err = GH.net.call("POST", "/admin/blacklist", {
+                    action = "add",
+                    userId = tostring(info.userId),
+                    note = GH.net.note,
+                    message = GH.net.message,
+                }, true)
+                notify(data and ("Blacklisted id of " .. tostring(info.name)) or (err or "failed"))
+                reload(true)
+            end,
+        })
+        devDevTab:Button({
+            Title = "Unblacklist Selected",
+            Callback = function()
+                local info = GH.net.selected()
+                if not info then return notify("Select a user first") end
+                local data, err = GH.net.call("POST", "/admin/blacklist", {
+                    action = "remove",
+                    userId = tostring(info.userId),
+                    hwid = info.hwid,
+                }, true)
+                notify(data and ("Removed " .. tostring(info.name)) or (err or "failed"))
+                reload(true)
+            end,
+        })
+        devDevTab:Button({
+            Title = "Copy Selected Id + HWID",
+            Callback = function()
+                local info = GH.net.selected()
+                if not info then return notify("Select a user first") end
+                if setclipboard then setclipboard(tostring(info.userId) .. "\n" .. tostring(info.hwid)) end
+                notify("Copied")
+            end,
+        })
+
+        devDevTab:Section({ Title = "By Id" })
+        devDevTab:Input({
+            Title = "User Id Or HWID",
+            Default = "",
+            Callback = function(v) GH.net.manualId = tostring(v or ""):match("^%s*(.-)%s*$") end,
+        })
+        local function manual(action)
+            local raw = GH.net.manualId
+            if raw == "" then return notify("Enter a user id or hwid") end
+            local body = { action = action, note = GH.net.note, message = GH.net.message }
+            if raw:match("^%d+$") then body.userId = raw else body.hwid = raw end
+            local data, err = GH.net.call("POST", "/admin/blacklist", body, true)
+            notify(data and (action == "add" and "Blacklisted" or "Removed") or (err or "failed"))
+            reload(true)
+        end
+        devDevTab:Button({ Title = "Blacklist By Id", Callback = function() manual("add") end })
+        devDevTab:Button({ Title = "Unblacklist By Id", Callback = function() manual("remove") end })
+        devDevTab:Button({
+            Title = "Show Blacklist Size",
+            Callback = function()
+                local data, err = GH.net.call("GET", "/admin/blacklist", nil, true)
+                if not data then return notify(err or "failed") end
+                local u, h = 0, 0
+                for _ in pairs(data.users or {}) do u = u + 1 end
+                for _ in pairs(data.hwids or {}) do h = h + 1 end
+                notify(u .. " user ids, " .. h .. " hwids")
+            end,
+        })
+
+        task.spawn(function()
+            task.wait(3)
+            while GH.alive do
+                if GH.net.auto then pcall(reload, true) end
+                task.wait(10)
+            end
+        end)
+    end)
+end
+
 do
     local settingsTab = hub:Tab({ Title = "Settings" })
     settingsTab:Section({ Title = "Appearance" })
