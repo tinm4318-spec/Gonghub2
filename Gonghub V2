@@ -497,11 +497,22 @@ local function clearPending()
     end)
 end
 
+local function autoWarn(text)
+    if GH.autoWarned == text then return end
+    GH.autoWarned = text
+    pcall(function()
+        starterGui:SetCore("SendNotification", { Title = "Auto Execute", Text = text, Duration = 6 })
+    end)
+end
+
 local function prepareAutoExecute()
     if not autoExecute then return end
     if autoExecuteLoader == "" then return end
     if GH.queued then return end
-    if SCRIPT_KEY:sub(1, 2) == "@@" then return end
+    if SCRIPT_KEY:sub(1, 2) == "@@" then
+        autoWarn("script key missing, load GongHub through your worker link")
+        return
+    end
 
     local queueFn = (syn and syn.queue_on_teleport)
         or queue_on_teleport
@@ -519,6 +530,9 @@ local function prepareAutoExecute()
             clearPending()
             return
         end
+        autoWarn("queue_on_teleport failed on this executor")
+    else
+        autoWarn("this executor has no queue_on_teleport, auto execute cannot work")
     end
 
     markPending()
@@ -2355,16 +2369,9 @@ home:Button({
     Desc = "maybe bypasses some grief detect idk. you need the delete tool for this to work.",
     Callback = function() GH.deleteSound(false) end,
 })
-home:Section({ Title = "Tools" })
-home:Toggle({ Title = "Rainbow Paint", Callback = function(v) rainbowPaint = v end })
-home:Toggle({ Title = "Shovel",        Callback = function(v) shovel = v end })
-home:Toggle({ Title = "Delete",        Callback = function(v) deleteMode = v end })
-home:Dropdown({
-    Title = "Material",
-    Values = { "smooth", "plastic", "tiles", "bricks", "planks", "ice", "neon", "toxic", "anchor" },
-    Value = "smooth",
-    Callback = function(v) material = typeof(v) == "table" and v[1] or v end,
-})
+home:Section({ Title = "Cool Stuff" })
+home:Toggle({ Title = "Rainbow Terrain", Callback = function(v) rainbowPaint = v end })
+home:Toggle({ Title = "Shovel Aura",   Callback = function(v) shovel = v end })
 
 home:Section({ Title = "Trails" })
 home:Dropdown({
@@ -2382,11 +2389,6 @@ home:Slider({
     Step = 0.001,
     Value = { Min = 0.001, Max = 0.05, Default = 0.005 },
     Callback = function(v) hueSpeed = v end,
-})
-home:Slider({
-    Title = "Delete Range",
-    Value = { Min = 10, Max = 1000, Default = 500 },
-    Callback = function(v) deleteRange = v end,
 })
 
 home:Section({ Title = "Boombox Logger" })
@@ -7076,6 +7078,19 @@ if devDevTab and GH.isOwnerId(localPlayer.UserId) then
     end)
 end
 
+if devDevTab then
+    pcall(function()
+        devDevTab:Button({
+            Title = "Copy My User Id + HWID",
+            Callback = function()
+                local text = tostring(localPlayer.UserId) .. "\n" .. tostring(GH.hwid())
+                if setclipboard then setclipboard(text) end
+                WindUI:Notify({ Title = "Copied", Content = "user id + hwid", Duration = 2 })
+            end,
+        })
+    end)
+end
+
 do
     local settingsTab = hub:Tab({ Title = "Settings" })
     settingsTab:Section({ Title = "Appearance" })
@@ -7091,14 +7106,6 @@ do
         end,
     })
     settingsTab:Section({ Title = "Script" })
-    settingsTab:Button({
-        Title = "Copy My User Id + HWID",
-        Callback = function()
-            local text = tostring(localPlayer.UserId) .. "\n" .. tostring(GH.hwid())
-            if setclipboard then setclipboard(text) end
-            WindUI:Notify({ Title = "Copied", Content = "user id + hwid", Duration = 2 })
-        end,
-    })
     settingsTab:Button({
         Title = "Reset Window Size",
         Callback = function()
