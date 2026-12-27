@@ -1383,6 +1383,7 @@ function GH.makeUI(Library)
                 Text = cfg.Title or "Input",
                 Default = cfg.Default or "",
                 Placeholder = cfg.Placeholder or "",
+                Finished = cfg.Finished == true,
                 ClearTextOnFocus = false,
                 Callback = function(x)
                     if cfg.Callback then cfg.Callback(x) end
@@ -7090,6 +7091,827 @@ if devDevTab then
         })
     end)
 end
+
+GH.miscOk, GH.miscErr = pcall(function()
+local soundService = game:GetService("SoundService")
+
+local M = {
+    songs = {},
+    results = {},
+    libMap = {},
+    resMap = {},
+    index = 0,
+    selectedId = nil,
+    volume = 100,
+    bass = 100,
+    glow = 50,
+    showPlayer = false,
+    lyricsOn = true,
+    mode = "line",
+    findOnline = true,
+    timing = 0,
+    speed = 100,
+    size = 24,
+    lyrics = nil,
+    fetching = false,
+    cur = 0,
+    token = 0,
+    cache = {},
+    level = 0,
+}
+GH.music = M
+
+local FILE = "gonghub_music.json"
+
+local function note(text)
+    pcall(function() WindUI:Notify({ Title = "Music", Content = text, Duration = 3 }) end)
+end
+
+local function fmt(sec)
+    sec = math.max(0, math.floor(tonumber(sec) or 0))
+    return string.format("%d:%02d", sec // 60, sec % 60)
+end
+
+local function lengthText(s)
+    if s.length and s.length > 0 then return fmt(s.length) end
+    return "?:??"
+end
+
+local function labelFor(s)
+    return tostring(s.name) .. " | " .. tostring(s.owner) .. " | " .. lengthText(s)
+end
+
+local function saveLib()
+    pcall(function()
+        if writefile then writefile(FILE, httpService:JSONEncode({ songs = M.songs })) end
+    end)
+end
+
+pcall(function()
+    if isfile and readfile and isfile(FILE) then
+        local d = httpService:JSONDecode(readfile(FILE))
+        if type(d) == "table" and type(d.songs) == "table" then M.songs = d.songs end
+    end
+end)
+
+local function get(url)
+    if not _req then return nil, "no request function" end
+    local ok, res = pcall(_req, { Url = url, Method = "GET", Headers = { ["User-Agent"] = "GongHub" } })
+    if not ok or type(res) ~= "table" then return nil, "request failed" end
+    if res.StatusCode ~= 200 then return nil, "HTTP " .. tostring(res.StatusCode) end
+    local okJ, data = pcall(function() return httpService:JSONDecode(res.Body) end)
+    if okJ then return data end
+    return nil, "bad json"
+end
+
+local function deepFind(t, key, depth)
+    depth = depth or 0
+    if type(t) ~= "table" or depth > 4 then return nil end
+    if t[key] ~= nil then return t[key] end
+    for _, v in pairs(t) do
+        if type(v) == "table" then
+            local r = deepFind(v, key, depth + 1)
+            if r ~= nil then return r end
+        end
+    end
+    return nil
+end
+
+local function details(id)
+    local d = get("https://economy.roblox.com/v2/assets/" .. tostring(id) .. "/details")
+    if type(d) ~= "table" or d.AssetTypeId ~= 3 then return nil end
+    return {
+        id = tonumber(id),
+        name = tostring(d.Name or "Unknown"),
+        owner = tostring(d.Creator and d.Creator.Name or "Unknown"),
+        length = nil,
+    }
+end
+
+local function search(keyword)
+    local url = "https://apis.roblox.com/toolbox-service/v1/marketplace/3?limit=12&pageNumber=0&keyword=" .. httpService:UrlEncode(keyword)
+    local data, err = get(url)
+    if type(data) ~= "table" then return nil, err end
+    local ids = {}
+    for _, item in ipairs(type(data.data) == "table" and data.data or {}) do
+        local id = tonumber(item.id or (item.asset and item.asset.id))
+        if id then ids[#ids + 1] = id end
+    end
+    if #ids == 0 then return nil, "no results" end
+    local byId = {}
+    local det = get("https://apis.roblox.com/toolbox-service/v1/items/details?assetIds=" .. table.concat(ids, ","))
+    if type(det) == "table" and type(det.data) == "table" then
+        for _, item in ipairs(det.data) do
+            local a = item.asset or item
+            local id = tonumber(a.id)
+            if id and a.name then
+                byId[id] = {
+                    id = id,
+                    name = tostring(a.name),
+                    owner = tostring((item.creator and item.creator.name) or a.creatorName or "Unknown"),
+                    length = tonumber(deepFind(item, "duration")),
+                }
+            end
+        end
+    end
+    local out = {}
+    for _, id in ipairs(ids) do
+        local s = byId[id] or details(id)
+        if s then out[#out + 1] = s end
+    end
+    if #out == 0 then return nil, "no results" end
+    return out
+end
+
+local function probe(song)
+    local s = Instance.new("Sound")
+    s.Volume = 0
+    s.SoundId = "rbxassetid://" .. tostring(song.id)
+    s.Parent = soundService
+    local t = 0
+    while not s.IsLoaded and t < 8 do
+        task.wait(0.1)
+        t = t + 0.1
+    end
+    local len = s.IsLoaded and s.TimeLength or nil
+    s:Destroy()
+    return len
+end
+
+local sound = Instance.new("Sound")
+sound.Name = "GongHubMusic"
+sound.Looped = false
+sound.Parent = soundService
+local eq = Instance.new("EqualizerSoundEffect")
+eq.Parent = sound
+
+local function applyAudio()
+    sound.Volume = M.volume / 100
+    eq.LowGain = math.clamp((M.bass - 100) / 10, -80, 10)
+end
+applyAudio()
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "GongHubPlayer"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 20
+gui.Enabled = false
+gui.Parent = coreGui
+
+local function mk(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+
+local frame = mk("Frame", {
+    Size = UDim2.fromOffset(320, 140),
+    Position = UDim2.new(0.5, -160, 1, -170),
+    BackgroundColor3 = Color3.fromRGB(18, 18, 26),
+    BorderSizePixel = 0,
+}, gui)
+mk("UICorner", { CornerRadius = UDim.new(0, 12) }, frame)
+local stroke = mk("UIStroke", {
+    Color = Color3.fromRGB(255, 90, 170),
+    Thickness = 2,
+    Transparency = 1,
+    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+}, frame)
+
+local header = mk("Frame", {
+    Size = UDim2.new(1, 0, 0, 44),
+    BackgroundTransparency = 1,
+    Active = true,
+}, frame)
+local titleLabel = mk("TextLabel", {
+    Position = UDim2.fromOffset(10, 6),
+    Size = UDim2.fromOffset(300, 20),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.GothamBold,
+    TextSize = 14,
+    TextColor3 = Color3.fromRGB(255, 255, 255),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+    Text = "Nothing playing",
+}, header)
+local ownerLabel = mk("TextLabel", {
+    Position = UDim2.fromOffset(10, 26),
+    Size = UDim2.fromOffset(300, 16),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.Gotham,
+    TextSize = 12,
+    TextColor3 = Color3.fromRGB(160, 160, 175),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextTruncate = Enum.TextTruncate.AtEnd,
+    Text = "",
+}, header)
+local lyricLabel = mk("TextLabel", {
+    Position = UDim2.fromOffset(10, 46),
+    Size = UDim2.fromOffset(300, 34),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.Gotham,
+    TextSize = 13,
+    TextColor3 = Color3.fromRGB(235, 235, 245),
+    TextWrapped = true,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    TextYAlignment = Enum.TextYAlignment.Top,
+    Text = "",
+}, frame)
+local bar = mk("Frame", {
+    Position = UDim2.fromOffset(10, 84),
+    Size = UDim2.fromOffset(300, 6),
+    BackgroundColor3 = Color3.fromRGB(45, 45, 62),
+    BorderSizePixel = 0,
+    Active = true,
+}, frame)
+mk("UICorner", { CornerRadius = UDim.new(1, 0) }, bar)
+local fill = mk("Frame", {
+    Size = UDim2.fromScale(0, 1),
+    BackgroundColor3 = Color3.fromRGB(255, 90, 170),
+    BorderSizePixel = 0,
+}, bar)
+mk("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
+local posLabel = mk("TextLabel", {
+    Position = UDim2.fromOffset(10, 92),
+    Size = UDim2.fromOffset(60, 14),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextColor3 = Color3.fromRGB(160, 160, 175),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Text = "0:00",
+}, frame)
+local lenLabel = mk("TextLabel", {
+    Position = UDim2.fromOffset(250, 92),
+    Size = UDim2.fromOffset(60, 14),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextColor3 = Color3.fromRGB(160, 160, 175),
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Text = "0:00",
+}, frame)
+
+local function button(text, x)
+    return mk("TextButton", {
+        Position = UDim2.fromOffset(x, 110),
+        Size = UDim2.fromOffset(40, 24),
+        BackgroundColor3 = Color3.fromRGB(38, 38, 54),
+        BorderSizePixel = 0,
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        Text = text,
+        AutoButtonColor = true,
+    }, frame)
+end
+local prevBtn = button("Prev", 90)
+local playBtn = button("Play", 140)
+local nextBtn = button("Next", 190)
+for _, b in ipairs({ prevBtn, playBtn, nextBtn }) do
+    mk("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
+end
+
+local lyricGui = Instance.new("ScreenGui")
+lyricGui.Name = "GongHubLyrics"
+lyricGui.ResetOnSpawn = false
+lyricGui.DisplayOrder = 19
+lyricGui.Parent = coreGui
+local lineLabel = mk("TextLabel", {
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.78),
+    Size = UDim2.new(0.8, 0, 0, 80),
+    BackgroundTransparency = 1,
+    Font = Enum.Font.GothamBold,
+    TextSize = M.size,
+    TextColor3 = Color3.fromRGB(255, 255, 255),
+    TextStrokeTransparency = 0.3,
+    TextWrapped = true,
+    Text = "",
+}, lyricGui)
+
+local conns = {}
+
+local dragging, dragStart, startPos
+conns[#conns + 1] = header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = frame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+conns[#conns + 1] = userInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local d = input.Position - dragStart
+        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+    end
+end)
+conns[#conns + 1] = bar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        if sound.TimeLength > 0 then
+            local ratio = math.clamp((input.Position.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+            sound.TimePosition = ratio * sound.TimeLength
+        end
+    end
+end)
+
+local mapLine
+
+local function fallAway(m)
+    if not m then return end
+    local part, label = m.part, m.label
+    pcall(function()
+        tweenService:Create(part, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+            CFrame = part.CFrame * CFrame.new(0, -9, 0),
+        }):Play()
+        tweenService:Create(label, TweenInfo.new(0.9), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+    end)
+    task.delay(1, function() pcall(function() part:Destroy() end) end)
+end
+
+local function clearLyricDisplay()
+    lineLabel.Text = ""
+    if mapLine then
+        fallAway(mapLine)
+        mapLine = nil
+    end
+end
+
+local function showLyric(text)
+    if mapLine then
+        fallAway(mapLine)
+        mapLine = nil
+    end
+    lineLabel.Text = ""
+    if text == "" then return end
+    if M.mode == "line" then
+        lineLabel.Text = text
+        return
+    end
+    local cam = workspaceService.CurrentCamera
+    if not cam then return end
+    local part = Instance.new("Part")
+    part.Anchored = true
+    part.CanCollide = false
+    part.CanQuery = false
+    part.CanTouch = false
+    part.Transparency = 1
+    part.Size = Vector3.new(1, 1, 1)
+    part.CFrame = CFrame.new(cam.CFrame.Position + cam.CFrame.LookVector * 14)
+    part.Parent = cam
+    local bb = mk("BillboardGui", {
+        Size = UDim2.fromOffset(800, 120),
+        AlwaysOnTop = true,
+        Adornee = part,
+    }, part)
+    local label = mk("TextLabel", {
+        Size = UDim2.fromScale(1, 1),
+        BackgroundTransparency = 1,
+        Font = Enum.Font.GothamBold,
+        TextSize = M.size,
+        TextColor3 = Color3.fromRGB(255, 255, 255),
+        TextStrokeTransparency = 0.3,
+        TextWrapped = true,
+        Text = text,
+    }, bb)
+    mapLine = { part = part, label = label }
+end
+
+local function parseLrc(text)
+    local lines = {}
+    for raw in tostring(text):gmatch("[^\r\n]+") do
+        local stamps = {}
+        for m, s, f in raw:gmatch("%[(%d+):(%d+)[%.:]?(%d*)%]") do
+            stamps[#stamps + 1] = tonumber(m) * 60 + tonumber(s) + (f ~= "" and tonumber("0." .. f) or 0)
+        end
+        if #stamps > 0 then
+            local content = raw:gsub("%[[^%]]*%]", "")
+            content = content:match("^%s*(.-)%s*$")
+            for _, t in ipairs(stamps) do lines[#lines + 1] = { t = t, text = content } end
+        end
+    end
+    table.sort(lines, function(a, b) return a.t < b.t end)
+    return lines
+end
+
+local function fetchLyrics(song, token)
+    if not M.findOnline then return end
+    local cached = M.cache[song.id]
+    if cached ~= nil then
+        M.lyrics = cached
+        return
+    end
+    M.fetching = true
+    local query = tostring(song.name)
+    query = query:gsub("%b()", ""):gsub("%b[]", "")
+    query = query:match("^%s*(.-)%s*$")
+    local data = get("https://lrclib.net/api/search?q=" .. httpService:UrlEncode(query))
+    if M.token ~= token then return end
+    local best, bestDiff
+    if type(data) == "table" then
+        for _, entry in ipairs(data) do
+            if type(entry.syncedLyrics) == "string" and entry.syncedLyrics ~= "" then
+                local diff = math.abs((tonumber(entry.duration) or 0) - (song.length or sound.TimeLength))
+                if diff <= 8 and (not bestDiff or diff < bestDiff) then
+                    best, bestDiff = entry, diff
+                end
+            end
+        end
+    end
+    local result = false
+    if best then
+        local lines = parseLrc(best.syncedLyrics)
+        if #lines > 0 then result = lines end
+    end
+    M.cache[song.id] = result
+    M.lyrics = result
+    M.fetching = false
+end
+
+local nowPlaying, libDrop, resDrop
+
+local function refreshLibrary()
+    local list = {}
+    M.libMap = {}
+    for _, s in ipairs(M.songs) do
+        local label = labelFor(s)
+        local base, n = label, 1
+        while M.libMap[label] do
+            n = n + 1
+            label = base .. " #" .. n
+        end
+        list[#list + 1] = label
+        M.libMap[label] = s
+    end
+    libDrop:Refresh(list)
+    if M.selectedId then
+        for label, s in pairs(M.libMap) do
+            if s.id == M.selectedId then
+                libDrop:Select(label)
+                break
+            end
+        end
+    end
+end
+
+local function setNow()
+    local s = M.songs[M.index]
+    if s then
+        titleLabel.Text = tostring(s.name)
+        ownerLabel.Text = tostring(s.owner)
+        nowPlaying:SetDesc(labelFor(s))
+    else
+        titleLabel.Text = "Nothing playing"
+        ownerLabel.Text = ""
+        nowPlaying:SetDesc("nothing")
+    end
+end
+
+local function playIndex(i)
+    local s = M.songs[i]
+    if not s then return end
+    M.index = i
+    M.token = M.token + 1
+    local token = M.token
+    M.lyrics = nil
+    M.fetching = false
+    M.cur = 0
+    clearLyricDisplay()
+    sound:Stop()
+    sound.SoundId = "rbxassetid://" .. tostring(s.id)
+    sound.TimePosition = 0
+    sound:Play()
+    setNow()
+    task.spawn(function()
+        local t = 0
+        while M.token == token and not sound.IsLoaded and t < 10 do
+            task.wait(0.1)
+            t = t + 0.1
+        end
+        if M.token ~= token then return end
+        if not sound.IsLoaded or sound.TimeLength <= 0 then
+            note("could not load " .. tostring(s.name) .. " (private or removed)")
+            if #M.songs > 1 then
+                task.wait(1)
+                if M.token == token then playIndex(i % #M.songs + 1) end
+            end
+            return
+        end
+        if not s.length or s.length <= 0 then
+            s.length = sound.TimeLength
+            saveLib()
+            refreshLibrary()
+            setNow()
+        end
+        fetchLyrics(s, token)
+    end)
+end
+
+local function nextSong()
+    if #M.songs == 0 then return end
+    playIndex(M.index % #M.songs + 1)
+end
+
+local function prevSong()
+    if #M.songs == 0 then return end
+    local i = M.index - 1
+    if i < 1 then i = #M.songs end
+    playIndex(i)
+end
+
+local function toggleSound()
+    if M.index == 0 then
+        if #M.songs > 0 then playIndex(1) end
+        return
+    end
+    if sound.IsPlaying then sound:Pause() else sound:Resume() end
+end
+
+conns[#conns + 1] = sound.Ended:Connect(nextSong)
+conns[#conns + 1] = prevBtn.MouseButton1Click:Connect(prevSong)
+conns[#conns + 1] = nextBtn.MouseButton1Click:Connect(nextSong)
+conns[#conns + 1] = playBtn.MouseButton1Click:Connect(toggleSound)
+
+local function addSong(s)
+    for _, existing in ipairs(M.songs) do
+        if existing.id == s.id then
+            note("already in your library")
+            return
+        end
+    end
+    local song = { id = s.id, name = s.name, owner = s.owner, length = s.length }
+    M.songs[#M.songs + 1] = song
+    saveLib()
+    refreshLibrary()
+    note("added " .. song.name)
+    if not song.length then
+        task.spawn(function()
+            song.length = probe(song) or 0
+            saveLib()
+            refreshLibrary()
+        end)
+    end
+    if M.index == 0 then playIndex(#M.songs) end
+end
+
+local function indexAt(lines, tt)
+    local lo, hi, ans = 1, #lines, 0
+    while lo <= hi do
+        local mid = (lo + hi) // 2
+        if lines[mid].t <= tt then
+            ans = mid
+            lo = mid + 1
+        else
+            hi = mid - 1
+        end
+    end
+    return ans
+end
+
+local lastPlayerText, lastMode = nil, M.mode
+local conn
+conn = runService.Heartbeat:Connect(function()
+    if not GH.alive then
+        conn:Disconnect()
+        for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+        pcall(function() sound:Destroy() end)
+        pcall(function() gui:Destroy() end)
+        pcall(function() lyricGui:Destroy() end)
+        if mapLine then pcall(function() mapLine.part:Destroy() end) end
+        return
+    end
+
+    local len = sound.TimeLength
+    local pos = sound.TimePosition
+    local playing = sound.IsPlaying
+
+    if M.showPlayer then
+        fill.Size = UDim2.fromScale(len > 0 and math.clamp(pos / len, 0, 1) or 0, 1)
+        posLabel.Text = fmt(pos)
+        lenLabel.Text = fmt(len)
+        playBtn.Text = playing and "Pause" or "Play"
+        local target = playing and math.clamp(sound.PlaybackLoudness / 500, 0, 1) or 0
+        M.level = M.level + (target - M.level) * 0.25
+        local g = M.glow / 100
+        stroke.Thickness = 1 + g * 5 * M.level
+        stroke.Transparency = 1 - g * (0.25 + 0.75 * M.level)
+    end
+
+    if M.mode ~= lastMode then
+        lastMode = M.mode
+        clearLyricDisplay()
+        M.cur = 0
+    end
+    lineLabel.TextSize = M.size
+
+    local text = ""
+    if M.lyricsOn and M.index > 0 then
+        if type(M.lyrics) == "table" then
+            local lp = pos * (M.speed / 100) - M.timing
+            local idx = indexAt(M.lyrics, lp)
+            local line = M.lyrics[idx]
+            text = line and line.text or ""
+            if idx ~= M.cur then
+                M.cur = idx
+                showLyric(text)
+            end
+        elseif M.fetching then
+            text = "searching lyrics..."
+        else
+            text = "no lyrics for this one"
+        end
+    elseif M.cur ~= 0 then
+        M.cur = 0
+        clearLyricDisplay()
+    end
+    if text ~= lastPlayerText then
+        lastPlayerText = text
+        lyricLabel.Text = text
+    end
+end)
+
+local miscTab = hub:Tab({ Title = "Misc" })
+
+miscTab:Section({ Title = "Library" })
+nowPlaying = miscTab:Paragraph({ Title = "Now Playing", Desc = "nothing" })
+libDrop = miscTab:Dropdown({
+    Title = "Songs",
+    Values = {},
+    Callback = function(v)
+        local s = type(v) == "string" and M.libMap[v] or nil
+        if s then M.selectedId = s.id end
+    end,
+})
+miscTab:Button({
+    Title = "Play Selected",
+    Callback = function()
+        for i, s in ipairs(M.songs) do
+            if s.id == M.selectedId then return playIndex(i) end
+        end
+        note("select a song first")
+    end,
+})
+miscTab:Button({ Title = "Pause / Resume", Callback = toggleSound })
+miscTab:Button({ Title = "Next Song", Callback = nextSong })
+miscTab:Button({
+    Title = "Remove Selected",
+    Callback = function()
+        for i, s in ipairs(M.songs) do
+            if s.id == M.selectedId then
+                table.remove(M.songs, i)
+                if i == M.index then
+                    M.token = M.token + 1
+                    M.index = 0
+                    M.lyrics = nil
+                    M.fetching = false
+                    sound:Stop()
+                    clearLyricDisplay()
+                elseif i < M.index then
+                    M.index = M.index - 1
+                end
+                M.selectedId = nil
+                saveLib()
+                refreshLibrary()
+                setNow()
+                note("removed " .. tostring(s.name))
+                return
+            end
+        end
+        note("select a song first")
+    end,
+})
+miscTab:Input({
+    Title = "Add A Song",
+    Placeholder = "type it and press enter",
+    Desc = "add a roblox song id, or a song name to search on roblox",
+    Finished = true,
+    Callback = function(text)
+        text = tostring(text or ""):match("^%s*(.-)%s*$")
+        if text == "" then return end
+        task.spawn(function()
+            local id = text:match("^%d+$") or text:match("rbxassetid://(%d+)") or text:match("asset/(%d+)")
+            if id then
+                local s = details(id)
+                if not s then return note("not found or not an audio") end
+                addSong(s)
+                return
+            end
+            local out, err = search(text)
+            if not out then return note("search failed: " .. tostring(err)) end
+            M.resMap = {}
+            local list = {}
+            for _, s in ipairs(out) do
+                local label = labelFor(s)
+                local base, n = label, 1
+                while M.resMap[label] do
+                    n = n + 1
+                    label = base .. " #" .. n
+                end
+                list[#list + 1] = label
+                M.resMap[label] = s
+            end
+            resDrop:Refresh(list)
+            note(#list .. " results, pick one below")
+        end)
+    end,
+})
+resDrop = miscTab:Dropdown({
+    Title = "Search Results",
+    Values = {},
+    Callback = function(v)
+        local s = type(v) == "string" and M.resMap[v] or nil
+        if s then addSong(s) end
+    end,
+})
+
+miscTab:Section({ Title = "Player" })
+miscTab:Toggle({
+    Title = "Show Player",
+    Value = false,
+    Callback = function(v)
+        M.showPlayer = v
+        gui.Enabled = v
+    end,
+})
+miscTab:Slider({
+    Title = "Music Volume",
+    Value = { Min = 0, Max = 200, Default = 100, Suffix = "%" },
+    Callback = function(v)
+        M.volume = v
+        applyAudio()
+    end,
+})
+miscTab:Slider({
+    Title = "Bass",
+    Value = { Min = 0, Max = 200, Default = 100, Suffix = "%" },
+    Callback = function(v)
+        M.bass = v
+        applyAudio()
+    end,
+})
+miscTab:Slider({
+    Title = "Glow Strength",
+    Value = { Min = 0, Max = 100, Default = 50, Suffix = "%" },
+    Callback = function(v) M.glow = v end,
+})
+
+miscTab:Section({ Title = "Lyrics" })
+miscTab:Toggle({
+    Title = "Lyrics In Player",
+    Value = true,
+    Callback = function(v)
+        M.lyricsOn = v
+        if not v then
+            M.cur = 0
+            clearLyricDisplay()
+        end
+    end,
+})
+miscTab:Dropdown({
+    Title = "Where They Show",
+    Values = { "map", "line" },
+    Value = "line",
+    Callback = function(v)
+        v = typeof(v) == "table" and v[1] or v
+        if v == "map" or v == "line" then M.mode = v end
+    end,
+})
+miscTab:Toggle({
+    Title = "Find Lyrics Online",
+    Value = true,
+    Callback = function(v)
+        M.findOnline = v
+        local s = M.songs[M.index]
+        if v and s and M.lyrics == nil then
+            task.spawn(fetchLyrics, s, M.token)
+        end
+    end,
+})
+miscTab:Slider({
+    Title = "Lyric Timing",
+    Step = 0.1,
+    Desc = "lower is earlier",
+    Value = { Min = -10, Max = 10, Default = 0, Suffix = "s" },
+    Callback = function(v) M.timing = v end,
+})
+miscTab:Slider({
+    Title = "Lyric Speed",
+    Value = { Min = 50, Max = 200, Default = 100, Suffix = "%" },
+    Callback = function(v) M.speed = v end,
+})
+miscTab:Slider({
+    Title = "Lyric Size",
+    Value = { Min = 12, Max = 60, Default = 24 },
+    Callback = function(v) M.size = v end,
+})
+
+refreshLibrary()
+end)
+if not GH.miscOk then warn("[GongHub] misc: " .. tostring(GH.miscErr)) end
 
 do
     local settingsTab = hub:Tab({ Title = "Settings" })
