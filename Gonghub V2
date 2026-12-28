@@ -1972,7 +1972,7 @@ function GH.paintAuraRun(hrp)
     local pool = GH.paintPool(hrp, paintRange)
     local n = #pool
     if n == 0 then return end
-    local mat = auraNeon and "neon" or "plastic"
+    local mat = GH.auraToxic and "toxic" or (auraNeon and "neon" or "plastic")
     local step = math.max(0.001, hueSpeed * 10)
     local startedAt = os.clock()
     local shots = 0
@@ -2017,7 +2017,11 @@ function GH.brickAuraSet(kind, v)
 end
 
 function GH.brickAuraRun(hrp)
-    local event = toolEvent("Paint")
+    local char = localPlayer.Character
+    local tool = char and (char:FindFirstChild("Paint") or localPlayer.Backpack:FindFirstChild("Paint"))
+    if not tool then return end
+    if tool.Parent ~= char then tool.Parent = char end
+    local event = tool:FindFirstChild("Event", true)
     if not event then return end
     local a = GH.paintAura
     GH.paintRefill()
@@ -2025,7 +2029,6 @@ function GH.brickAuraRun(hrp)
     local n = #pool
     if n == 0 then return end
     local now = os.clock()
-    local startedAt = now
     local pos = hrp.Position
     for _, kind in ipairs(GH.brickAuraKinds) do
         local st = GH.brickAuras[kind]
@@ -2035,14 +2038,17 @@ function GH.brickAuraRun(hrp)
                 st.cleanAt = now
             end
             local checked = 0
-            while a.budget >= 1 and checked < n and os.clock() - startedAt < 0.003 do
+            local shots = 0
+            local startedAt = os.clock()
+            while a.budget >= 1 and shots < a.burst and checked < n and os.clock() - startedAt < 0.002 do
                 if st.cursor > n then st.cursor = 1 end
                 local part = pool[st.cursor]
                 st.cursor = st.cursor + 1
                 checked = checked + 1
                 if part.Parent and part.Name == "Brick" and GH.brickAuraNeeds(kind, part)
-                    and (not st.sent[part] or now - st.sent[part] > 0.5) then
+                    and (not st.sent[part] or now - st.sent[part] > 0.3) then
                     st.sent[part] = now
+                    shots = shots + 1
                     event:FireServer(part, Enum.NormalId.Top, pos, "material",
                         GH.brickAuraColor[kind], GH.brickAuraMaterial[kind], "")
                     a.budget = a.budget - 1
@@ -2983,17 +2989,115 @@ buildTab:Button({
     Callback = function() GH.giveRotTool() end,
 })
 buildTab:Section({ Title = "Blueprint Auto" })
-buildTab:Button({
-    Title = "Open Blueprint Auto",
-    Callback = function()
-        local ok, err = pcall(GH.blueprintRun)
-        if not ok then
-            WindUI:Notify({ Title = "Blueprint", Content = tostring(err):sub(1, 140), Duration = 4 })
-        end
+buildTab:Dropdown({
+    Title = "Source",
+    Values = { "ID", "Text" },
+    Value = "ID",
+    Callback = function(v)
+        v = typeof(v) == "table" and v[1] or v
+        if v == "ID" or v == "Text" then GH.bpState.tab = v end
     end,
 })
-buildTab:Section({ Title = "Credits" })
-buildTab:Paragraph({ Title = " ", Desc = "gong" })
+buildTab:Input({
+    Title = "Decal / Mesh / Model ID",
+    Placeholder = "paste an id",
+    Callback = function(v) GH.bpState.id = tostring(v or "") end,
+})
+buildTab:Input({
+    Title = "Text",
+    Placeholder = "words to build",
+    Callback = function(v) GH.bpState.text = tostring(v or "") end,
+})
+GH.bpColors = {
+    White = Color3.fromRGB(255, 255, 255), Black = Color3.fromRGB(20, 20, 20),
+    Red = Color3.fromRGB(230, 50, 50), Orange = Color3.fromRGB(255, 140, 30),
+    Yellow = Color3.fromRGB(255, 215, 50), Green = Color3.fromRGB(60, 190, 80),
+    Blue = Color3.fromRGB(50, 120, 255), Purple = Color3.fromRGB(170, 70, 230),
+}
+buildTab:Dropdown({
+    Title = "Text Color",
+    Values = { "White", "Black", "Red", "Orange", "Yellow", "Green", "Blue", "Purple" },
+    Value = "White",
+    Callback = function(v)
+        v = typeof(v) == "table" and v[1] or v
+        if GH.bpColors[v] then GH.bpState.color = GH.bpColors[v] end
+    end,
+})
+buildTab:Dropdown({
+    Title = "Size",
+    Values = { "16", "32", "64", "128" },
+    Value = "16",
+    Callback = function(v)
+        v = typeof(v) == "table" and v[1] or v
+        if tonumber(v) then GH.bpState.size = tonumber(v) end
+    end,
+})
+buildTab:Dropdown({
+    Title = "Direction",
+    Values = { "Flat", "Up" },
+    Value = "Flat",
+    Callback = function(v)
+        v = typeof(v) == "table" and v[1] or v
+        if v == "Flat" or v == "Up" then GH.bpState.up = v == "Up" end
+    end,
+})
+buildTab:Dropdown({
+    Title = "Speed",
+    Values = { "Safe", "Normal", "Fast" },
+    Value = "Normal",
+    Callback = function(v)
+        v = typeof(v) == "table" and v[1] or v
+        local map = { Safe = 1, Normal = 2, Fast = 3 }
+        if map[v] then GH.bpState.speed = map[v] end
+    end,
+})
+buildTab:Section({ Title = "Blueprint Actions" })
+GH.bpStatusEl = buildTab:Paragraph({ Title = "Status", Desc = "Import first, then Auto Build." })
+GH.bpStatus = function(text) GH.bpStatusEl:SetDesc(tostring(text)) end
+buildTab:Button({ Title = "Import (preview)", Callback = function() GH.bpDo("import") end })
+buildTab:Button({ Title = "Auto Build", Callback = function() GH.bpDo("auto") end })
+buildTab:Button({ Title = "Stop", Callback = function() if GH.bp then GH.bp.stop() end end })
+buildTab:Button({ Title = "Move", Callback = function() GH.bpDo("move") end })
+buildTab:Button({ Title = "Clear", Callback = function() GH.bpDo("clear") end })
+buildTab:Button({ Title = "Rotate", Callback = function() GH.bpDo("rotate") end })
+buildTab:Button({ Title = "Up", Callback = function() GH.bpDo("up") end })
+buildTab:Button({ Title = "Down", Callback = function() GH.bpDo("down") end })
+buildTab:Section({ Title = "My Decals" })
+GH.bpDecalMap = {}
+GH.bpDecalDrop = buildTab:Dropdown({
+    Title = "My Decals",
+    Values = {},
+    Callback = function(v)
+        local d = type(v) == "string" and GH.bpDecalMap[v] or nil
+        if not d then return end
+        GH.bpState.id = tostring(d.id)
+        GH.bpState.tab = "ID"
+        GH.bpDo("import")
+    end,
+})
+buildTab:Button({
+    Title = "Load My Decals",
+    Callback = function()
+        if not GH.bpEnsure() then return end
+        task.spawn(function()
+            local list, ok, open = GH.bp.decals()
+            if not ok then
+                return WindUI:Notify({ Title = "Blueprint", Content = "could not load decals", Duration = 3 })
+            end
+            if #list == 0 then
+                return WindUI:Notify({ Title = "Blueprint", Content = open and "you have no decals" or "set Inventory to Everyone in Roblox privacy settings", Duration = 4 })
+            end
+            GH.bpDecalMap = {}
+            local labels = {}
+            for _, d in ipairs(list) do
+                local label = d.name .. " (" .. d.id .. ")"
+                labels[#labels + 1] = label
+                GH.bpDecalMap[label] = d
+            end
+            GH.bpDecalDrop:Refresh(labels)
+        end)
+    end,
+})
 task.spawn(function()
     while GH.alive do task.wait(1) end
     local roots = { coreGui, workspaceService, localPlayer:FindFirstChild("PlayerGui") }
@@ -3497,7 +3601,7 @@ for _, p in { root, workspace } do
     end
 end
 
-local gui = new("ScreenGui", { Name = "BluePrintGui", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, root)
+local gui = new("ScreenGui", { Name = "BluePrintGui", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false }, root)
 local main = round(new("Frame", { Size = UDim2.fromOffset(170, 315), Position = UDim2.new(0, 12, 0.5, -158), BackgroundColor3 = BG, BorderSizePixel = 0, Active = true }, gui), 8)
 local title = round(new("TextLabel", { Size = UDim2.new(1, 0, 0, 26), BackgroundColor3 = PANEL, BorderSizePixel = 0, Text = "Blue Print | gong", TextColor3 = TEXT, Font = Enum.Font.GothamBold, TextSize = 12, Active = true }, main), 8)
 local closeB = round(new("TextButton", { Size = UDim2.fromOffset(20, 20), Position = UDim2.new(1, -23, 0, 3), BackgroundColor3 = BAD, BorderSizePixel = 0, Text = "X", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 11 }, title), 5)
@@ -3597,6 +3701,7 @@ local statusL = new("TextLabel", {
 
 local function st(text, col)
     statusL.Text, statusL.TextColor3 = text, col or TEXT
+    if GH.bpStatus then pcall(GH.bpStatus, text, col) end
 end
 
 local tab
@@ -4817,7 +4922,95 @@ gui.Destroying:Connect(function()
     chatConn:Disconnect()
 end)
 
+GH.bp = {
+    setTab = function(n) setTab(n) end,
+    setId = function(t) idBox.Text = tostring(t or "") end,
+    setText = function(t) textBox.Text = tostring(t or "") end,
+    setColor = function(c) textColor = c end,
+    setSize = function(n) size = n end,
+    setUpright = function(v)
+        if busy or upright == v then return end
+        upright = v
+        clear()
+        lastGrid, lastBase = nil, nil
+        st("Direction changed. Press Import again.")
+    end,
+    setSpeed = function(i)
+        speed = i
+        local v = speeds[i]
+        C.workers, C.delay = v[2], v[3]
+    end,
+    import = function() if tab == "Text" then importText() else import() end end,
+    auto = auto,
+    stop = halt,
+    move = function()
+        if busy then return end
+        if not model then return st("Nothing placed yet.", WARN) end
+        local b = groundCFrame(curN, lastGrid and lastGrid.D)
+        if b then
+            model:PivotTo(b)
+            lastBase = b
+            st("Moved in front of you (snapped to studs).", GOOD)
+        end
+    end,
+    clear = function()
+        if busy then return end
+        clear()
+        lastGrid, lastBase = nil, nil
+        st("Cleared.")
+    end,
+    rotate = function() shift(function(b) return b * CFrame.Angles(0, math.pi / 2, 0) end) end,
+    up = function() shift(function(b) return b + Vector3.new(0, 1, 0) end) end,
+    down = function() shift(function(b) return b - Vector3.new(0, 1, 0) end) end,
+    decals = function()
+        local out, seen = {}, {}
+        local function add(id, name)
+            if id and not seen[id] then
+                seen[id] = true
+                out[#out + 1] = { id = id, name = name or "Decal" }
+            end
+        end
+        local ok, open = pcall(function()
+            for _, id in loadRecent() do add(tonumber(id), "Recent") end
+            return fetchDecals(add)
+        end)
+        return out, ok, open
+    end,
+}
+
 return gui
+end
+
+function GH.bpEnsure()
+    if GH.bp then return true end
+    local ok, err = pcall(GH.blueprintRun)
+    if not ok then
+        WindUI:Notify({ Title = "Blueprint", Content = tostring(err):sub(1, 140), Duration = 4 })
+        return false
+    end
+    return GH.bp ~= nil
+end
+
+GH.bpState = { tab = "ID", id = "", text = "", color = Color3.new(1, 1, 1), size = 16, up = false, speed = 2 }
+
+function GH.bpApply()
+    local b, st = GH.bp, GH.bpState
+    b.setTab(st.tab)
+    b.setId(st.id)
+    b.setText(st.text)
+    b.setColor(st.color)
+    b.setSize(st.size)
+    b.setUpright(st.up)
+    b.setSpeed(st.speed)
+end
+
+function GH.bpDo(name)
+    if not GH.bpEnsure() then return end
+    GH.bpApply()
+    task.spawn(function()
+        local ok, err = pcall(GH.bp[name])
+        if not ok then WindUI:Notify({ Title = "Blueprint", Content = tostring(err):sub(1, 140), Duration = 4 }) end
+    end)
 end
 
 local stashTab = hub:Tab({ Title = "Stash" })
@@ -5007,6 +5200,7 @@ auraTab:Slider({
     Callback = function(v) GH.brickRange = v end,
 })
 auraTab:Toggle({ Title = "Rainbow Aura Neon", Callback = function(v) auraNeon = v end })
+auraTab:Toggle({ Title = "Rainbow Aura Toxic", Callback = function(v) GH.auraToxic = v end })
 auraTab:Slider({
     Title = "Kill Aura Delay",
     Step = 0.05,
